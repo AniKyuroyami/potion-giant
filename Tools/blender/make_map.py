@@ -4,6 +4,12 @@ from mathutils import Vector, Matrix, Euler, noise
 LOG = os.path.join(os.path.dirname(os.path.abspath(SCRIPT_PATH)), "make_map_log.json")
 TWO_PI = 2.0 * math.pi
 TAG = "made_by_map_script"
+# Radial layout (metres). Mirrored in Assets/Game/Scripts/Map/RegionMap.cs - keep in sync.
+R_PIT = 22.0        # pit edge
+R_ROAD = 31.0       # outer edge of the ring road
+R_PLATEAU = 95.0    # cliff plateau starts
+R_OUT = 150.0       # outer edge of the regions
+R_COAST = 162.0     # where the beach meets the sea floor
 REG = {"village": 90.0, "cliffs": 18.0, "swamp": -54.0, "ruins": -126.0, "forest": 162.0}
 
 
@@ -39,7 +45,7 @@ def terrain_h(x, y):
     n2 = noise.noise(Vector((x * 0.09, y * 0.09, 8.3)))
     n3 = noise.noise(Vector((x * 0.05, y * 0.05, 3.1)))
     w = weights(x, y)
-    up = sstep(32.0, 60.0, r)
+    up = sstep(32.0, R_PLATEAU, r)
     hs = {
         "village": 5.0 + 0.25 * n1,
         "forest": 5.3 + 1.6 * n1 + 0.4 * n2,
@@ -52,7 +58,7 @@ def terrain_h(x, y):
         h += w[k] * hs[k]
     h = lerp(5.0, h, sstep(30.0, 40.0, r))
     h = lerp(h, -10.0, sstep(22.0, 17.0, r))
-    h = lerp(h, -4.0, sstep(92.0, 101.0, r))
+    h = lerp(h, -4.0, sstep(R_OUT, R_COAST, r))
     return h
 
 
@@ -65,8 +71,8 @@ def terrain_mat(x, y):
     w = weights(x, y)
     k = max(w, key=w.get)
     if k == "cliffs":
-        return 5 if (60.0 < r < 92.0) else 4
-    if r > 94.0:
+        return 5 if (R_PLATEAU < r < R_OUT) else 4
+    if r > R_OUT + 3.0:
         return 2
     return {"village": 3, "swamp": 6, "ruins": 7, "forest": 8}[k]
 
@@ -194,7 +200,7 @@ def grow(bm, tips, rng, start, direction, length, radius, depth, max_depth):
         if depth == 0 and i == 1:
             rr *= 1.2
         radii.append(rr)
-    add_tube(bm, pts, radii, seg=10 if depth == 0 else (8 if depth == 1 else 6))
+    add_tube(bm, pts, radii, seg=7 if depth == 0 else (5 if depth == 1 else 4))
     if depth >= max_depth:
         tips.append((p.copy(), 1.0))
         tips.append((pts[3].copy(), 0.75))
@@ -214,7 +220,7 @@ def grow(bm, tips, rng, start, direction, length, radius, depth, max_depth):
 
 
 def add_foliage(bm, rng, center, r):
-    geom = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r, matrix=Matrix.Translation(center))
+    geom = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=Matrix.Translation(center))
     off = Vector((rng.uniform(0, 100), rng.uniform(0, 100), rng.uniform(0, 100)))
     for v in geom["verts"]:
         local = v.co - center
@@ -268,8 +274,8 @@ def build_pine(rng, height):
 
 def build_terrain():
     bm = bmesh.new()
-    radii = [float(r) for r in range(2, 15, 2)] + [float(r) for r in range(15, 33)] + [float(r) for r in range(34, 107, 2)]
-    N = 160
+    radii = [float(r) for r in range(2, 15, 2)] + [float(r) for r in range(15, 33)] + [float(r) for r in range(34, 171, 2)]
+    N = 192
     c = bm.verts.new((0.0, 0.0, terrain_h(0.0, 0.0)))
     rings = []
     for r in radii:
@@ -317,10 +323,8 @@ def build_giant():
     cone(bm, 8.2, 7.8, 0.7, hat, 2, 24, False)
     cone(bm, 4.9, 4.5, 1.3, hat @ Matrix.Translation((0.0, 0.0, 1.0)), 4, 24, True)
     cone(bm, 4.8, 0.0, 12.5, hat @ Matrix.Translation((0.0, 0.0, 6.6)), 2, 20, True)
-    add_tube(bm, [Vector((-5.5, 0.0, 26.5)), Vector((-11.5, -1.5, 29.5)), Vector((-14.5, -3.5, 36.0)), Vector((-15.0, -4.5, 40.0))],
-             [3.0, 2.6, 2.2, 1.9], 12, 0)
-    ball(bm, 2.3, Matrix.Translation((-15.0, -4.8, 41.5)), 1, 2, True)
-    bottle(bm, (-15.0, -5.2, 46.0), 3.2, 6, 11)
+    # The raised throwing arm and its bottle are separate objects (build_giant_arm,
+    # build_giant_bottle) so Unity can animate the throw. See GIANT_SHOULDER / GIANT_BOTTLE.
     add_tube(bm, [Vector((5.5, 0.0, 26.5)), Vector((11.5, -1.0, 22.5)), Vector((13.5, -5.0, 16.5)), Vector((12.5, -9.0, 13.8))],
              [3.0, 2.6, 2.2, 1.9], 12, 0)
     ball(bm, 2.3, Matrix.Translation((12.3, -9.7, 12.8)), 1, 2, True)
@@ -328,6 +332,28 @@ def build_giant():
     for ang, mi in ((-118.0, 8), (-90.0, 9), (-62.0, 10)):
         a = math.radians(ang)
         bottle(bm, (9.4 * math.cos(a), 9.4 * math.sin(a), 9.2), 1.5, mi, 11)
+    return bm
+
+
+GIANT_SHOULDER = Vector((-5.5, 0.0, 26.5))
+GIANT_BOTTLE = Vector((-15.0, -5.2, 46.0))
+
+
+def build_giant_arm():
+    # Throwing arm, modelled relative to the shoulder so the object origin is the pivot.
+    bm = bmesh.new()
+    s = GIANT_SHOULDER
+    add_tube(bm, [Vector((-5.5, 0.0, 26.5)) - s, Vector((-11.5, -1.5, 29.5)) - s,
+                  Vector((-14.5, -3.5, 36.0)) - s, Vector((-15.0, -4.5, 40.0)) - s],
+             [3.0, 2.6, 2.2, 1.9], 12, 0)
+    ball(bm, 2.3, Matrix.Translation(Vector((-15.0, -4.8, 41.5)) - s), 1, 2, True)
+    return bm
+
+
+def build_giant_bottle():
+    # Held bottle, origin at the centre of the glass. Material 0 = glass, 1 = cork.
+    bm = bmesh.new()
+    bottle(bm, (0.0, 0.0, 0.0), 3.2, 0, 1)
     return bm
 
 
@@ -351,6 +377,64 @@ def build_tower():
     for dx, dy, sx, sy in ((0.0, -3.05, 3.0, 0.12), (0.0, 3.05, 3.0, 0.12), (-3.05, 0.0, 0.12, 3.0), (3.05, 0.0, 0.12, 3.0)):
         box(bm, (dx, dy, 14.5), (sx, sy, 3.0), 3)
     box(bm, (0.0, -3.03, 1.3), (1.6, 0.12, 2.6), 2)
+    return bm
+
+
+def rbox(bm, c, size, mi, axis, ang):
+    m = Matrix.Translation(Vector(c)) @ Matrix.Rotation(ang, 4, axis) @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
+    paint(bmesh.ops.create_cube(bm, size=1.0, matrix=m), mi)
+
+
+LOOKOUT_TOP = 14.7  # platform surface height above the tower base; the flood tops out at 12 m
+
+
+def build_lookout():
+    # Flood refuge: stone legs, a platform above the flood line and a walkable switchback ramp.
+    # Open-topped on purpose (no shelter from blizzard or lightning).
+    bm = bmesh.new()
+    for x in (-2.6, 2.6):
+        for y in (-2.6, 2.6):
+            box(bm, (x, y, 7.25), (0.7, 0.7, 14.5), 0)
+    box(bm, (0.0, 0.0, 14.5), (9.6, 9.6, 0.4), 1)
+    rise, o, w = 3.6, 3.9, 1.9
+    run = 2.0 * o
+    ln = math.hypot(run, rise)
+    sl = math.atan2(rise, run)
+    rbox(bm, (0.0, -o, rise * 0.5), (ln, w, 0.25), 1, 'Y', -sl)
+    rbox(bm, (o, 0.0, rise * 1.5), (w, ln, 0.25), 1, 'X', sl)
+    rbox(bm, (0.0, o, rise * 2.5), (ln, w, 0.25), 1, 'Y', sl)
+    rbox(bm, (-o, 0.0, rise * 3.5), (w, ln, 0.25), 1, 'X', -sl)
+    for (x, y), z in zip(((o, -o), (o, o), (-o, o)), (rise, rise * 2.0, rise * 3.0)):
+        box(bm, (x, y, z - 0.1), (w + 0.3, w + 0.3, 0.3), 1)
+        box(bm, (x, y, (z - 0.1) * 0.5), (0.35, 0.35, z - 0.1), 0)
+    box(bm, (4.2, 4.2, 17.5), (0.2, 0.2, 6.0), 0)
+    box(bm, (4.2, 5.2, 19.6), (0.08, 2.0, 1.3), 2)
+    return bm
+
+
+def build_shelter():
+    # Roofed stone bunker: refuge from lightning and blizzard. Low, so it floods and fills with acid.
+    bm = bmesh.new()
+    box(bm, (0.0, 2.75, 0.9), (7.0, 0.6, 4.8), 0)
+    box(bm, (-3.2, 0.0, 0.9), (0.6, 6.0, 4.8), 0)
+    box(bm, (3.2, 0.0, 0.9), (0.6, 6.0, 4.8), 0)
+    box(bm, (-2.3, -2.75, 0.9), (2.4, 0.6, 4.8), 0)
+    box(bm, (2.3, -2.75, 0.9), (2.4, 0.6, 4.8), 0)
+    box(bm, (0.0, -2.75, 2.95), (2.2, 0.6, 0.7), 0)
+    box(bm, (0.0, 0.0, 3.5), (7.8, 7.0, 0.5), 1)
+    box(bm, (0.0, -3.2, 4.3), (1.6, 0.12, 0.9), 2)
+    return bm
+
+
+def build_clearing():
+    # Paved stone circle with a brazier: nothing burnable nearby, nothing to collapse, warm in a blizzard.
+    bm = bmesh.new()
+    cone(bm, 9.0, 9.0, 2.4, Matrix.Translation((0.0, 0.0, -1.1)), 0, 32, False)
+    for i in range(8):
+        a = TWO_PI * i / 8.0
+        box(bm, (8.2 * math.cos(a), 8.2 * math.sin(a), 0.6), (0.9, 0.9, 1.0), 1)
+    cone(bm, 1.3, 1.0, 0.9, Matrix.Translation((0.0, 0.0, 0.55)), 1, 12, False)
+    cone(bm, 0.9, 0.9, 0.12, Matrix.Translation((0.0, 0.0, 1.02)), 2, 12, False)
     return bm
 
 
@@ -504,7 +588,7 @@ def main():
     place(to_mesh(build_terrain(), "Island Terrain", t_mats, recalc=False), "Island Terrain", c_terrain, (0.0, 0.0, 0.0))
 
     bm = bmesh.new()
-    disc(bm, 230.0, 0.0, 0, 96)
+    disc(bm, 400.0, 0.0, 0, 96)
     place(to_mesh(bm, "Sea", [M("Map Sea", (0.08, 0.33, 0.55), 0.2)]), "Sea", c_terrain, (0.0, 0.0, 0.0))
     bm = bmesh.new()
     disc(bm, 21.3, 0.0, 0, 64)
@@ -517,16 +601,49 @@ def main():
               M("Potion Yellow", (0.98, 0.82, 0.10), 0.15), M("Potion Green", (0.20, 0.80, 0.15), 0.15),
               M("Potion White", (0.90, 0.95, 1.00), 0.15), M("Potion Cork", (0.45, 0.30, 0.15))]
     place(to_mesh(build_giant(), "Potion Giant", g_mats), "Potion Giant", c_giant, (0.0, 0.0, 0.0))
+    place(to_mesh(build_giant_arm(), "Giant Arm", [g_mats[0], g_mats[1]]), "Giant Arm", c_giant, GIANT_SHOULDER)
+    place(to_mesh(build_giant_bottle(), "Giant Bottle", [M("Potion Held", (0.90, 0.10, 0.08), 0.15), g_mats[11]]),
+          "Giant Bottle", c_giant, GIANT_BOTTLE)
 
     taken = []
     h_mats = [M("House Wall", (0.85, 0.78, 0.62)), M("House Roof", (0.60, 0.20, 0.12)),
               M("House Dark", (0.18, 0.12, 0.09)), M("Clock Face", (0.95, 0.94, 0.88))]
     tower = to_mesh(build_tower(), "Clock Tower", h_mats)
-    tx, ty = 0.0, 64.0
+    tx, ty = 0.0, 90.0
     place(tower, "Clock Tower", c_village, (tx, ty, terrain_h(tx, ty) - 0.3), 0.0)
     taken.append((tx, ty, 6.0))
+    l_mats = [M("Tower Stone", (0.55, 0.53, 0.50)), M("Tower Wood", (0.45, 0.32, 0.18)), M("Tower Flag", (0.95, 0.45, 0.08), 0.5)]
+    lookout = to_mesh(build_lookout(), "Lookout Tower", l_mats)
+    for key, coll in (("village", c_village), ("forest", c_forest), ("swamp", c_swamp), ("ruins", c_ruins)):
+        for off, r in ((-13.0, 72.0), (12.0, 122.0)):
+            a = math.radians(REG[key] + off)
+            x, y = r * math.cos(a), r * math.sin(a)
+            base = min(terrain_h(x + dx, y + dy) for dx in (-4.8, 0.0, 4.8) for dy in (-4.8, 0.0, 4.8))
+            place(lookout, "Lookout Tower", coll, (x, y, max(base, 0.0) - 0.3), a + math.pi / 2)
+            taken.append((x, y, 8.5))
+    colls = {"village": c_village, "forest": c_forest, "swamp": c_swamp, "ruins": c_ruins, "cliffs": c_cliffs}
+    s_mats = [M("Tower Stone", (0.55, 0.53, 0.50)), M("Shelter Roof", (0.30, 0.30, 0.33)), M("Tower Flag", (0.95, 0.45, 0.08), 0.5)]
+    shelter = to_mesh(build_shelter(), "Stone Shelter", s_mats)
+    for key, off, r in (("forest", 10.0, 60.0), ("forest", -12.0, 115.0), ("swamp", 14.0, 62.0), ("swamp", -12.0, 112.0),
+                        ("cliffs", -10.0, 60.0), ("cliffs", 8.0, 112.0), ("cliffs", -14.0, 132.0),
+                        ("village", 17.0, 106.0), ("ruins", 15.0, 100.0)):
+        a = math.radians(REG[key] + off)
+        x, y = r * math.cos(a), r * math.sin(a)
+        base = max(terrain_h(x + dx, y + dy) for dx in (-3.5, 0.0, 3.5) for dy in (-3.5, 0.0, 3.5))
+        place(shelter, "Stone Shelter", colls[key], (x, y, max(base, 0.2)), a + math.pi / 2)
+        taken.append((x, y, 7.0))
+    c_mats = [M("Clearing Stone", (0.62, 0.60, 0.56)), M("Tower Stone", (0.55, 0.53, 0.50)), M("Brazier Coals", (0.95, 0.40, 0.05), 0.6)]
+    clearing = to_mesh(build_clearing(), "Stone Circle", c_mats)
+    for key, off, r in (("forest", 2.0, 93.0), ("forest", -22.0, 50.0), ("forest", 24.0, 138.0),
+                        ("village", 0.0, 62.0), ("village", -20.0, 128.0), ("ruins", -14.0, 64.0), ("ruins", -2.0, 126.0),
+                        ("swamp", 0.0, 90.0), ("cliffs", 22.0, 50.0)):
+        a = math.radians(REG[key] + off)
+        x, y = r * math.cos(a), r * math.sin(a)
+        base = max(terrain_h(x + dx, y + dy) for dx in (-8.0, 0.0, 8.0) for dy in (-8.0, 0.0, 8.0))
+        place(clearing, "Stone Circle", colls[key], (x, y, max(base, 0.3) + 0.1), 0.0)
+        taken.append((x, y, 13.0))
     house = to_mesh(build_house(), "House", h_mats)
-    for x, y, a in scatter(rng, "village", 28.0, 40.0, 88.0, 14, 6.5, taken):
+    for x, y, a in scatter(rng, "village", 28.0, 40.0, 144.0, 26, 6.5, taken):
         s = rng.uniform(0.9, 1.25)
         place(house, "House", c_village, (x, y, terrain_h(x, y) - 0.3), a - math.pi / 2 + rng.uniform(-0.25, 0.25),
               (s, s, s * rng.uniform(0.9, 1.3)))
@@ -534,7 +651,7 @@ def main():
     bark = M("Tree Bark", (0.20, 0.12, 0.07), 0.9)
     pine_bark = M("Pine Bark", (0.15, 0.09, 0.06), 0.9)
     leaf_mats = [M("Leaves Green", (0.13, 0.42, 0.10)), M("Leaves Light Green", (0.24, 0.52, 0.12)),
-                 M("Leaves Deep Green", (0.08, 0.31, 0.11)), M("Leaves Light Green", (0.24, 0.52, 0.12))]
+                 M("Leaves Deep Green", (0.08, 0.31, 0.11)), M("Leaves Olive", (0.30, 0.46, 0.10))]
     needles = [M("Pine Needles", (0.04, 0.22, 0.11)), M("Pine Needles Blue", (0.06, 0.26, 0.19))]
     tree_meshes = []
     for i in range(4):
@@ -542,23 +659,23 @@ def main():
     for i in range(3):
         tree_meshes.append(("Pine", to_mesh(build_pine(rng, rng.uniform(9.0, 13.0)), "Map Pine", [pine_bark, needles[i % 2]])))
     n_trees = 0
-    for x, y, a in scatter(rng, "forest", 31.0, 37.0, 91.0, 75, 2.5, taken):
+    for x, y, a in scatter(rng, "forest", 31.0, 37.0, 147.0, 150, 2.5, taken):
         nm, me = rng.choice(tree_meshes)
         place(me, nm, c_forest, (x, y, terrain_h(x, y) - 0.15), rng.uniform(0.0, TWO_PI), rng.uniform(0.85, 1.25))
         n_trees += 1
 
     w_mats = [M("Swamp Wood", (0.33, 0.24, 0.15)), M("Swamp Post", (0.20, 0.15, 0.10))]
     walk = to_mesh(build_boardwalk(), "Boardwalk", w_mats)
-    for x, y, a in scatter(rng, "swamp", 26.0, 46.0, 82.0, 6, 9.0, taken):
+    for x, y, a in scatter(rng, "swamp", 26.0, 46.0, 138.0, 11, 9.0, taken):
         place(walk, "Boardwalk", c_swamp, (x, y, 0.0), a - math.pi / 2 + rng.uniform(-0.5, 0.5))
     bm = bmesh.new()
     disc(bm, 1.0, 0.0, 0, 10)
     lily = to_mesh(bm, "Lily Pad", [M("Lily Pad", (0.25, 0.60, 0.20))])
-    for x, y, a in scatter(rng, "swamp", 31.0, 36.0, 90.0, 24, 1.6, taken, lambda px, py: terrain_h(px, py) < -0.15):
+    for x, y, a in scatter(rng, "swamp", 31.0, 36.0, 146.0, 48, 1.6, taken, lambda px, py: terrain_h(px, py) < -0.15):
         place(lily, "Lily Pad", c_swamp, (x, y, 0.06), rng.uniform(0.0, TWO_PI), rng.uniform(0.8, 1.9))
     dead_bark = M("Dead Wood", (0.30, 0.27, 0.24), 0.9)
     dead = [to_mesh(build_broadleaf(rng, 1.5, leaves=False, max_depth=2), "Dead Tree", [dead_bark]) for i in range(2)]
-    for x, y, a in scatter(rng, "swamp", 30.0, 38.0, 90.0, 9, 3.0, taken):
+    for x, y, a in scatter(rng, "swamp", 30.0, 38.0, 146.0, 18, 3.0, taken):
         place(rng.choice(dead), "Dead Tree", c_swamp, (x, y, terrain_h(x, y) - 0.2), rng.uniform(0.0, TWO_PI), rng.uniform(0.9, 1.4))
 
     r_mats = [M("Ruin Stone", (0.52, 0.50, 0.46)), M("Ruin Stone Dark", (0.36, 0.35, 0.33))]
@@ -566,21 +683,21 @@ def main():
     arch = to_mesh(build_arch(), "Ruin Arch", r_mats)
     wall = to_mesh(build_wall(), "Ruin Wall", r_mats)
     pillars = [to_mesh(build_pillar(h), "Ruin Pillar", r_mats) for h in (6.0, 4.0, 2.2)]
-    for x, y, a in scatter(rng, "ruins", 24.0, 46.0, 82.0, 4, 10.0, taken):
+    for x, y, a in scatter(rng, "ruins", 24.0, 46.0, 138.0, 7, 10.0, taken):
         place(tunnel, "Ruin Tunnel", c_ruins, (x, y, terrain_h(x, y) - 0.7), rng.uniform(0.0, TWO_PI))
-    for x, y, a in scatter(rng, "ruins", 28.0, 38.0, 88.0, 4, 5.0, taken):
+    for x, y, a in scatter(rng, "ruins", 28.0, 38.0, 144.0, 8, 5.0, taken):
         place(arch, "Ruin Arch", c_ruins, (x, y, terrain_h(x, y) - 0.4), rng.uniform(0.0, TWO_PI))
-    for x, y, a in scatter(rng, "ruins", 29.0, 38.0, 90.0, 8, 5.5, taken):
+    for x, y, a in scatter(rng, "ruins", 29.0, 38.0, 146.0, 15, 5.5, taken):
         place(wall, "Ruin Wall", c_ruins, (x, y, terrain_h(x, y) - 0.5), rng.uniform(0.0, TWO_PI))
-    for x, y, a in scatter(rng, "ruins", 30.0, 36.0, 90.0, 12, 2.0, taken):
+    for x, y, a in scatter(rng, "ruins", 30.0, 36.0, 146.0, 24, 2.0, taken):
         place(rng.choice(pillars), "Ruin Pillar", c_ruins, (x, y, terrain_h(x, y) - 0.3), rng.uniform(0.0, TWO_PI))
 
     rock = M("Boulder", (0.42, 0.41, 0.40))
     boulders = [to_mesh(build_boulder(rng), "Boulder", [rock]) for i in range(3)]
-    for x, y, a in scatter(rng, "cliffs", 31.0, 36.0, 93.0, 22, 3.0, taken):
+    for x, y, a in scatter(rng, "cliffs", 31.0, 36.0, 152.0, 40, 3.0, taken):
         s = rng.uniform(1.2, 3.6)
         place(rng.choice(boulders), "Boulder", c_cliffs, (x, y, terrain_h(x, y) - 0.25 * s), rng.uniform(0.0, TWO_PI), s)
-    for x, y, a in scatter(rng, "cliffs", 27.0, 63.0, 89.0, 6, 4.0, taken):
+    for x, y, a in scatter(rng, "cliffs", 27.0, 99.0, 145.0, 12, 4.0, taken):
         nm, me = tree_meshes[4 + rng.randrange(3)]
         place(me, "Pine", c_cliffs, (x, y, terrain_h(x, y) - 0.15), rng.uniform(0.0, TWO_PI), rng.uniform(0.7, 0.95))
 

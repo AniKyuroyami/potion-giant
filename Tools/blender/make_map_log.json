@@ -2,14 +2,14 @@
  "blender": "5.0.1",
  "counts": {
   "Map Terrain": 3,
-  "Map Giant": 1,
-  "Map Village": 12,
-  "Map Forest": 75,
-  "Map Swamp": 39,
-  "Map Ruins": 28,
-  "Map Cliffs": 28
+  "Map Giant": 3,
+  "Map Village": 32,
+  "Map Forest": 157,
+  "Map Swamp": 82,
+  "Map Ruins": 59,
+  "Map Cliffs": 56
  },
- "trees": 75,
+ "trees": 150,
  "views_set": 10,
  "ok": true
 }
