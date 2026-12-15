@@ -79,6 +79,12 @@ namespace PotionGiant.EditorTools
 
         static void ApplyProjectSettings()
         {
+            SceneContext.EnsureFolder(SceneContext.ScenesDir);
+            SceneContext.EnsureFolder(SceneContext.PrefabsDir);
+            SceneContext.EnsureFolder(SceneContext.MaterialsDir);
+            SceneContext.EnsureFolder(SceneContext.DataDir);
+            SceneContext.EnsureFolder(SceneContext.TexturesDir);
+            SceneContext.EnsureFolder(SceneContext.AudioDir);
             PlayerSettings.runInBackground = true;
             PlayerSettings.productName = "Potion Giant";
             SceneContext.Layer(GameLayers.Terrain);

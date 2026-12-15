@@ -114,6 +114,11 @@ def box(bm, c, size, mi):
     paint(bmesh.ops.create_cube(bm, size=1.0, matrix=m), mi)
 
 
+def rbox(bm, c, size, mi, axis, ang):
+    m = Matrix.Translation(Vector(c)) @ Matrix.Rotation(ang, 4, axis) @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
+    paint(bmesh.ops.create_cube(bm, size=1.0, matrix=m), mi)
+
+
 def cone(bm, r1, r2, depth, mat, mi, seg=16, smooth=False):
     g = bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=seg,
                               radius1=r1, radius2=r2, depth=depth, matrix=mat)
@@ -359,10 +364,18 @@ def build_giant_bottle():
 
 def build_house():
     bm = bmesh.new()
-    box(bm, (0.0, 0.0, 2.25), (7.0, 6.0, 4.5), 0)
+    # Hollow, with an open doorway (1.6 m wide, 2.5 m high) so the player can shelter inside.
+    box(bm, (0.0, 2.85, 2.25), (7.0, 0.3, 4.5), 0)
+    box(bm, (-3.35, 0.0, 2.25), (0.3, 6.0, 4.5), 0)
+    box(bm, (3.35, 0.0, 2.25), (0.3, 6.0, 4.5), 0)
+    box(bm, (-2.15, -2.85, 2.25), (2.7, 0.3, 4.5), 0)
+    box(bm, (2.15, -2.85, 2.25), (2.7, 0.3, 4.5), 0)
+    box(bm, (0.0, -2.85, 3.5), (1.6, 0.3, 2.0), 0)
+    box(bm, (0.0, 0.0, 4.4), (7.0, 6.0, 0.2), 2)
     m = Matrix.Translation((0.0, 0.0, 6.1)) @ Matrix.Diagonal((1.0, 0.88, 1.0, 1.0)) @ Matrix.Rotation(math.radians(45.0), 4, 'Z')
     cone(bm, 5.6, 0.0, 3.2, m, 1, 4, False)
-    box(bm, (0.0, -3.03, 1.1), (1.3, 0.12, 2.2), 2)
+    box(bm, (-0.95, -3.03, 1.25), (0.12, 0.12, 2.5), 2)
+    box(bm, (0.95, -3.03, 1.25), (0.12, 0.12, 2.5), 2)
     box(bm, (-1.9, -3.03, 2.6), (1.1, 0.12, 1.1), 2)
     box(bm, (1.9, -3.03, 2.6), (1.1, 0.12, 1.1), 2)
     box(bm, (2.0, 1.0, 6.4), (0.9, 0.9, 2.4), 2)
@@ -380,11 +393,6 @@ def build_tower():
     return bm
 
 
-def rbox(bm, c, size, mi, axis, ang):
-    m = Matrix.Translation(Vector(c)) @ Matrix.Rotation(ang, 4, axis) @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
-    paint(bmesh.ops.create_cube(bm, size=1.0, matrix=m), mi)
-
-
 LOOKOUT_TOP = 14.7  # platform surface height above the tower base; the flood tops out at 12 m
 
 
@@ -395,7 +403,13 @@ def build_lookout():
     for x in (-2.6, 2.6):
         for y in (-2.6, 2.6):
             box(bm, (x, y, 7.25), (0.7, 0.7, 14.5), 0)
-    box(bm, (0.0, 0.0, 14.5), (9.6, 9.6, 0.4), 1)
+    # Deck: open strip above the last ramp (x < -2.95) so the player has headroom, plus a landing at its top end.
+    box(bm, (0.95, 0.0, 14.5), (7.7, 9.6, 0.4), 1)
+    box(bm, (-3.875, -4.5, 14.5), (1.95, 1.2, 0.4), 1)
+    # Low parapet on the three closed sides so nobody walks off by accident.
+    box(bm, (4.7, 0.0, 15.05), (0.2, 9.6, 0.7), 0)
+    box(bm, (0.95, 4.7, 15.05), (7.7, 0.2, 0.7), 0)
+    box(bm, (0.95, -4.7, 15.05), (7.7, 0.2, 0.7), 0)
     rise, o, w = 3.6, 3.9, 1.9
     run = 2.0 * o
     ln = math.hypot(run, rise)
@@ -474,6 +488,11 @@ def build_tunnel():
 def build_boardwalk():
     bm = bmesh.new()
     box(bm, (0.0, 0.0, 2.1), (2.6, 16.0, 0.25), 0)
+    # Walk-up ramps at both ends (the deck is 2.1 m up; the jump is only 1.4 m).
+    _sl = math.atan2(2.4, 5.6)
+    _ln = math.hypot(5.6, 2.4)
+    rbox(bm, (0.0, 10.7, 0.9), (2.6, _ln, 0.25), 0, 'X', -_sl)
+    rbox(bm, (0.0, -10.7, 0.9), (2.6, _ln, 0.25), 0, 'X', _sl)
     for y in (-7.0, 0.0, 7.0):
         for x in (-1.1, 1.1):
             box(bm, (x, y, 0.5), (0.3, 0.3, 3.4), 1)

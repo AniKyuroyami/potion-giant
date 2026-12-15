@@ -3,7 +3,247 @@ guid: c0e3f5183a6e0434a8e81c51947a0fae
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Boulder
+    second: {fileID: 2100000, guid: 5ad299ddb6798354cb99ac2a2f2cd0bb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Brazier Coals
+    second: {fileID: 2100000, guid: 8747fecfdf62acd48942f82352e3243d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Clearing Stone
+    second: {fileID: 2100000, guid: 012acc9aacd866343b9cd4e328609656, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Clock Face
+    second: {fileID: 2100000, guid: 9aae5f83cbed54240b2c22508b5dd9cc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dead Wood
+    second: {fileID: 2100000, guid: 0143b80b459bb7e49b43cf84eb4caba3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Beard
+    second: {fileID: 2100000, guid: 915eb3ad8fe3edd4490715e31d5d5085, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Eye
+    second: {fileID: 2100000, guid: f0887635a2c664440ba1f63b8bbaa211, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Gold
+    second: {fileID: 2100000, guid: d022f8ce88b17284fb6993643a155ed8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Hat
+    second: {fileID: 2100000, guid: 5f78f0ee6615c284080455b314a67bec, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Robe
+    second: {fileID: 2100000, guid: eaec2eb9063f48c43a616b897f948bd1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Skin
+    second: {fileID: 2100000, guid: 83018f58e15086b42be6323b721983e6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: House Dark
+    second: {fileID: 2100000, guid: 979e5a2c58a4d0f43b1a0e172cad1ebb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: House Roof
+    second: {fileID: 2100000, guid: f25800079a0659f40b55bf32ae8d37c3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: House Wall
+    second: {fileID: 2100000, guid: 509b4dcf63453764e97e72025c8ea1ed, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Leaves Deep Green
+    second: {fileID: 2100000, guid: 49a1e28b7ae7527479e35f9cfc92497b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Leaves Green
+    second: {fileID: 2100000, guid: be934a14d2e26f746a407a1264e377c0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Leaves Light Green
+    second: {fileID: 2100000, guid: 389e5d5b26239864f9481d21327fcef4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Leaves Olive
+    second: {fileID: 2100000, guid: e8e3e53b8c59cfa4dae9648b9ce14d6e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lily Pad
+    second: {fileID: 2100000, guid: f9e4c77df54231c40865068426876479, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Beach
+    second: {fileID: 2100000, guid: f6f7e4eed7cf60c459f5b60a34f013fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Cliff Rock
+    second: {fileID: 2100000, guid: 9da264ee8222be04789391f15f352d14, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Cliff Top
+    second: {fileID: 2100000, guid: c10877f63ff11d94b9fadbf237bf882b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Forest Floor
+    second: {fileID: 2100000, guid: 69b44ea7a87daf14584a7453acbef17c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Pit Rock
+    second: {fileID: 2100000, guid: ffa551822ba371a4689a0ab5b88a82d4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Potion Pool
+    second: {fileID: 2100000, guid: 565d93f0adaa9c04a8622a29b93e5dd5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Road Sand
+    second: {fileID: 2100000, guid: 1bc51d823236cbb4f99a47886b056597, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Ruins Ground
+    second: {fileID: 2100000, guid: 51993289931981c4ba1b22268a69b8d9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Sea
+    second: {fileID: 2100000, guid: b00e95327eed21f40ab92398349f47d5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Swamp Mud
+    second: {fileID: 2100000, guid: 478aca1c4fb840f4d8e9b0e8e8884572, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Map Village Ground
+    second: {fileID: 2100000, guid: dee7d156e395afa41983a49e8e085f58, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pine Bark
+    second: {fileID: 2100000, guid: 36fd96c980ff99c429f6cf3bc24a1f48, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pine Needles
+    second: {fileID: 2100000, guid: fbb7b438f73d5a8439682bdf5d3eda56, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pine Needles Blue
+    second: {fileID: 2100000, guid: 093daedf13915d54789ec65153e89d1a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Potion Blue
+    second: {fileID: 2100000, guid: 01da0fc0a4cb4e2459b43385c91f2d70, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Potion Cork
+    second: {fileID: 2100000, guid: f34db6c1c56548a4fb6eb4836bf51735, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Potion Green
+    second: {fileID: 2100000, guid: e113424a39516d3488d925131e65940c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Potion Held
+    second: {fileID: 2100000, guid: 5baed443b95548143b3089200fdb7d41, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Potion White
+    second: {fileID: 2100000, guid: 15f38aca08920814e954bf75033ed478, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Potion Yellow
+    second: {fileID: 2100000, guid: c49a0e0f427a5aa45b2714c4a80ca0b8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ruin Stone
+    second: {fileID: 2100000, guid: 177f1e4555844c44c9693a6be8962b1c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ruin Stone Dark
+    second: {fileID: 2100000, guid: 63ae390b0f3c31446b9d6c19916b0632, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Shelter Roof
+    second: {fileID: 2100000, guid: d35d51f9e72b12c458442de5831c87a5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Swamp Post
+    second: {fileID: 2100000, guid: e65bf637a548c3349b9036a77d5106ee, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Swamp Wood
+    second: {fileID: 2100000, guid: d785770bba1565c4c8a3335783a3e4c0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tower Flag
+    second: {fileID: 2100000, guid: b1be9c9cc3da6ed45ac4fe9e79ec1692, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tower Stone
+    second: {fileID: 2100000, guid: aa387db01941aa24d9894d0b4a00e5d5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tower Wood
+    second: {fileID: 2100000, guid: d6e7e064af91cbd4b8c298aa2f0defce, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tree Bark
+    second: {fileID: 2100000, guid: 1f1fb73df4755914688342afd9a56302, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
