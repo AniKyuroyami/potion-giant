@@ -1,0 +1,11 @@
+# Ground layers of the island, in the slice order PG/Terrain expects (see GroundLayersImporter).
+# splat_a R G B A, splat_b R G B A, then the pit.
+grass
+forest_floor
+dirt
+mud
+cliff_rock
+heath
+sand
+cobble
+pit_rock
