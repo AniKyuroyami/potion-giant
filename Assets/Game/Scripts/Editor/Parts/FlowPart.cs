@@ -163,7 +163,7 @@ namespace PotionGiant.EditorTools
             // Saved facing the village, where every run starts. At runtime he turns to the player by himself.
             if (ctx.IsGame)
             {
-                Vector3 spawn = RegionMap.Point(Region.Village, 26.5f);
+                Vector3 spawn = RegionMap.Point(Region.Village, RegionMap.SpawnRadius);
                 root.transform.rotation = Quaternion.LookRotation(new Vector3(spawn.x, 0f, spawn.z));
             }
             ctx.giant = root;

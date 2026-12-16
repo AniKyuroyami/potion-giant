@@ -683,8 +683,8 @@ namespace PotionGiant.Dev
                 (db == null ? "NOT been set" : potionDefs + "/" + PotionCatalog.Count + " potion definitions and " + weatherDefs + "/6 weather states"));
 
             float r0 = RegionMap.Radius(spawn);
-            PlaytestReport.Check(r0 >= RegionMap.PitRadius && r0 <= RegionMap.RoadOuter && spawn.y >= 4.5f && spawn.y <= 7.5f,
-                "game: the player spawns on the ring road (radius " + F(r0) + " m, expected 22..31; y " + F(spawn.y) + ", expected about 5..7)");
+            PlaytestReport.Check(Mathf.Abs(r0 - RegionMap.SpawnRadius) < 3f && spawn.y >= 2f && spawn.y <= 12f,
+                "game: the player spawns in the village (radius " + F(r0) + " m, expected " + F(RegionMap.SpawnRadius) + "; y " + F(spawn.y) + ")");
             Vector3 toGiant = new Vector3(-spawn.x, 0f, -spawn.z).normalized;
             float facing = Vector3.Dot(spawnForward, toGiant);
             PlaytestReport.Check(facing > 0.7f, "game: the player spawns facing the giant (forward . toGiant = " + F2(facing) + ")");

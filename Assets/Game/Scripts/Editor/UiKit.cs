@@ -45,7 +45,8 @@ namespace PotionGiant.EditorTools
 
         // ------------------------------------------------ canvas ------------------------------------------------
 
-        public static Canvas Canvas(string name, Transform parent, int sortOrder)
+        /// <summary>size above 1 makes everything on this canvas that much bigger while the text stays sharp.</summary>
+        public static Canvas Canvas(string name, Transform parent, int sortOrder, float size = 1f)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             go.layer = LayerMask.NameToLayer("UI");
@@ -55,9 +56,9 @@ namespace PotionGiant.EditorTools
             canvas.sortingOrder = sortOrder;
             var scaler = go.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = new Vector2(1920f, 1080f) / size;
+            // Always at least the reference size, so nothing overlaps on 4:3 tablets or very wide phones.
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             return canvas;
         }
 

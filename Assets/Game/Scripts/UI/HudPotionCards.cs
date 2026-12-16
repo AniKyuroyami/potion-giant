@@ -4,8 +4,8 @@ using UnityEngine;
 namespace PotionGiant
 {
     /// <summary>
-    /// The row of potion cards under the compass, one per active throw (up to the number of cards built into the
-    /// scene, normally 3). Follows G.Flow.ActiveThrows: a card appears on the tell, its ring drains over tell + flight
+    /// The column of potion cards under the wave panel, one per active throw (up to the number of cards built into the
+    /// scene, normally 4). Follows G.Flow.ActiveThrows: a card appears on the tell, its ring drains over tell + flight
     /// until impact and then over the disaster's remaining time, and it fades out when the disaster ends.
     /// While fog hides the bottle colour the card shows the unknown icon and "???" until the potion lands.
     /// </summary>
@@ -15,7 +15,7 @@ namespace PotionGiant
         public HudPotionCard[] cards = new HudPotionCard[0];
         [Tooltip("Shown while throw.colourHidden and the potion has not landed yet.")] public Sprite unknownIcon;
         [Tooltip("Plain white flask, tinted with the potion colour when a potion definition has no icon.")] public Sprite fallbackIcon;
-        public float cardWidth = 372f;
+        public float cardHeight = 108f;
         public float gap = 10f;
         public Color unknownColor = new Color(0.78f, 0.78f, 0.86f, 1f);
         public Color incomingRingColor = new Color(1f, 0.95f, 0.80f, 1f);
@@ -156,14 +156,12 @@ namespace PotionGiant
                 if (card != null) card.seen = true;
             }
 
-            int live = 0;
             for (int c = 0; c < cards.Length; c++)
             {
                 HudPotionCard card = cards[c];
                 if (card.bound == null) continue;
                 // A card bound by the tell event gets a short grace period in case the throw joins the list a moment later.
                 if (card.bound.ended || (!card.seen && now - card.boundTime > 0.5f)) card.bound = null;
-                else live++;
             }
 
             Region here = G.Player.Region;
@@ -180,10 +178,10 @@ namespace PotionGiant
                         if (o == c || other == null) continue;
                         if (other.id < card.bound.id || (other.id == card.bound.id && o < c)) rank++;
                     }
-                    card.targetX = (rank - (live - 1) * 0.5f) * (cardWidth + gap);
+                    card.slot = rank * (cardHeight + gap);
                     if (card.snap)
                     {
-                        card.x = card.targetX;
+                        card.y = card.slot;
                         card.snap = false;
                     }
                     UpdateContent(card, here, now);
@@ -294,8 +292,8 @@ namespace PotionGiant
                 return false;
             }
 
-            if (on) card.x = HudUtil.Smooth(card.x, card.targetX, 14f, dt);
-            Vector2 pos = new Vector2(card.x, (1f - a) * 16f);
+            if (on) card.y = HudUtil.Smooth(card.y, card.slot, 14f, dt);
+            Vector2 pos = new Vector2((a - 1f) * 40f, -card.y);      // slides in from the edge of the screen
             if ((pos - card.appliedPosition).sqrMagnitude > 0.01f)
             {
                 card.appliedPosition = pos;

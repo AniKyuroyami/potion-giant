@@ -15,7 +15,7 @@ namespace PotionGiant.EditorTools
             GameObject player = ctx.Create("Player", ctx.actors);
             player.layer = SceneContext.Layer(GameLayers.Player);
             player.tag = "Player";
-            Vector3 spawn = RegionMap.Point(Region.Village, 26.5f);
+            Vector3 spawn = RegionMap.Point(Region.Village, RegionMap.SpawnRadius);
             player.transform.SetPositionAndRotation(spawn + Vector3.up * 0.1f, Quaternion.LookRotation(new Vector3(-spawn.x, 0f, -spawn.z)));
 
             var body = player.AddComponent<CharacterController>();

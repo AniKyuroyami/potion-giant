@@ -5,10 +5,10 @@ using UnityEngine.UI;
 namespace PotionGiant.EditorTools
 {
     /// <summary>
-    /// Order 500, Game scene. Builds the whole in-run HUD under Canvas/HUD as saved scene objects (1920 x 1080
+    /// Order 500, Game scene. Builds the whole in-run HUD under HUD Canvas/HUD as saved scene objects (1920 x 1080
     /// reference), draws its icons into Assets/Game/Textures/Icons and wires the HUD components.
     ///
-    /// Layout: compass, potion cards and toasts top centre; wave and coins top left; weather and objective top right;
+    /// Layout: compass and toasts top centre; wave, coins and the potion cards down the left side; weather and objective top right;
     /// health and stamina bottom left; subtitle, meters, phase banner and cash-out card stacked bottom centre.
     /// The middle of the screen stays clear. In the editor every part is visible with sample text; at runtime the parts
     /// hide themselves in Awake.
@@ -35,8 +35,9 @@ namespace PotionGiant.EditorTools
             art.Make(ctx);
             layers.Clear();
 
-            RectTransform hud = UiKit.Stretch(UiKit.Rect("HUD", ctx.canvas.transform));
-            hud.SetAsFirstSibling();   // menus and overlays draw on top
+            // Its own canvas, below the menus: bigger than the menu scale because it is read in a hurry.
+            Canvas canvas = UiKit.Canvas("HUD Canvas", ctx.ui, -10, 1.14f);
+            RectTransform hud = UiKit.Stretch(UiKit.Rect("HUD", canvas.transform));
             CanvasGroup group = UiKit.Group(hud.gameObject);
             group.interactable = false;
             group.blocksRaycasts = false;
@@ -173,7 +174,8 @@ namespace PotionGiant.EditorTools
             guide.distance = Line("Distance", marker, "42 m", 24, TextAnchor.MiddleCenter, UiKit.TextMain, FontStyle.Bold, Mid, Mid, 0f, 68f, 140f, 28f);
             guide.label = Line("Label", marker, "LOOKOUT TOWER", 16, TextAnchor.MiddleCenter, UiKit.Good, FontStyle.Bold, Mid, Mid, 0f, 92f, 240f, 22f);
             guide.kindIcons = new[] { art.lookout, art.shelter, art.clearing, art.lookout };
-            guide.marginTop = 350f;   // clear of the compass, the potion cards and the marker's own text
+            guide.marginTop = 230f;   // clear of the compass, the toasts and the marker's own text
+            guide.marginLeft = 440f;  // clear of the potion cards
 
             Image safe = PanelBox("Safe Here", root, new Color(0.08f, 0.32f, 0.15f, 0.90f), Bottom, Mid, 0f, 300f, 320f, 48f);
             guide.safeGroup = UiKit.Group(safe.gameObject);
@@ -220,7 +222,7 @@ namespace PotionGiant.EditorTools
             Image now = PanelBox("Now", root, Plate, TopRight, TopRight, 0f, 0f, 312f, 60f);
             weather.weatherIcon = ImageBox("Icon", now.transform, art.weather[0], Color.white, Left, Mid, 38f, 0f, 50f, 50f);
             weather.weatherPop = weather.weatherIcon.rectTransform;
-            Line("Caption", now.transform, "WEATHER", 12, TextAnchor.MiddleLeft, UiKit.TextDim, FontStyle.Bold, TopLeft, Left, 74f, -15f, 200f, 16f, false);
+            Line("Caption", now.transform, "WEATHER", 14, TextAnchor.MiddleLeft, UiKit.TextDim, FontStyle.Bold, TopLeft, Left, 74f, -15f, 200f, 16f, false);
             weather.weatherName = Line("Name", now.transform, "Clear", 25, TextAnchor.MiddleLeft, UiKit.TextMain, FontStyle.Bold, TopLeft, Left, 74f, -38f, 220f, 30f);
             weather.weatherIcons = art.weather;
 
@@ -233,7 +235,7 @@ namespace PotionGiant.EditorTools
             weather.objectiveGroup = UiKit.Group(goal.gameObject);
             weather.objectiveIcon = ImageBox("State", goal.transform, art.star, weather.activeColor, Left, Mid, 34f, 2f, 38f, 38f);
             weather.objectivePop = weather.objectiveIcon.rectTransform;
-            Line("Caption", goal.transform, "BONUS  +50% COINS", 12, TextAnchor.MiddleLeft, UiKit.Gold, FontStyle.Bold, TopLeft, Left, 64f, -14f, 230f, 16f, false);
+            Line("Caption", goal.transform, "BONUS  +50% COINS", 14, TextAnchor.MiddleLeft, UiKit.Gold, FontStyle.Bold, TopLeft, Left, 64f, -14f, 230f, 16f, false);
             weather.objectiveText = UiKit.Label("Text", goal.transform, "Finish the wave above 50 HP", 17, TextAnchor.MiddleLeft, UiKit.TextMain, FontStyle.Normal, true);
             UiKit.Place(weather.objectiveText.rectTransform, TopLeft, TopLeft, new Vector2(64f, -23f), new Vector2(238f, 44f));
             Image progress = PanelBox("Progress", goal.transform, BarBack, BottomLeft, BottomLeft, 64f, 7f, 234f, 8f);
@@ -248,7 +250,7 @@ namespace PotionGiant.EditorTools
 
         void BuildCompass(Transform hud, RefugeGuide guide)
         {
-            const float tapeW = 720f, tapeH = 40f, tapeTop = -34f;
+            const float tapeW = 600f, tapeH = 40f, tapeTop = -34f;
             RectTransform root = Box("Compass", hud, Top, Top, 0f, -6f, 1040f, 108f);
             Layer(root);
             var compass = root.gameObject.AddComponent<CompassStrip>();
@@ -272,7 +274,7 @@ namespace PotionGiant.EditorTools
             }
 
             // Preview positions as seen from the spawn point on the village side, facing the giant.
-            var spawn = new Vector3(0f, 0f, -26.5f);
+            var spawn = new Vector3(0f, 0f, -RegionMap.SpawnRadius);
             compass.regionMarkers = new RectTransform[RegionMap.RegionCount];
             compass.regionGroups = new CanvasGroup[RegionMap.RegionCount];
             for (int r = 0; r < RegionMap.RegionCount; r++)
@@ -292,7 +294,7 @@ namespace PotionGiant.EditorTools
             compass.giantGroup = UiKit.Group(compass.giantMarker.gameObject);
             ImageBox("Icon", compass.giantMarker, art.giant, Color.white, Mid, Mid, 0f, 0f, 36f, 36f);
 
-            const int pins = 3;
+            const int pins = 4;
             compass.potionMarkers = new RectTransform[pins];
             compass.potionGroups = new CanvasGroup[pins];
             compass.potionIcons = new Image[pins];
@@ -315,29 +317,30 @@ namespace PotionGiant.EditorTools
             compass.regionName = Line("Name", here.transform, "RING ROAD", 18, TextAnchor.MiddleCenter, UiKit.TextMain, FontStyle.Bold, Mid, Mid, 0f, 0f, 134f, 30f);
 
             Image height = PanelBox("Height", root, Plate, Top, TopLeft, tapeW * 0.5f + 12f, tapeTop, 138f, tapeH);
-            Line("Caption", height.transform, "HEIGHT", 12, TextAnchor.MiddleLeft, UiKit.TextDim, FontStyle.Bold, Left, Left, 12f, 0f, 56f, 20f, false);
+            Line("Caption", height.transform, "HEIGHT", 14, TextAnchor.MiddleLeft, UiKit.TextDim, FontStyle.Bold, Left, Left, 12f, 0f, 56f, 20f, false);
             compass.heightText = Line("Value", height.transform, "5 m", 20, TextAnchor.MiddleRight, UiKit.TextMain, FontStyle.Bold, Right, Right, -12f, 0f, 64f, 30f);
         }
 
-        // ------------------------------------------------ top centre: potion cards and toasts ------------------------------------------------
+        // ------------------------------------------------ left: potion cards, top centre: toasts ------------------------------------------------
 
         void BuildPotionCards(Transform hud)
         {
             const float w = 372f, h = 108f, gap = 10f;
-            RectTransform root = Box("Potion Cards", hud, Top, Top, 0f, -118f, w * 3f + gap * 2f, h);
+            const int count = 4;
+            RectTransform root = Box("Potion Cards", hud, TopLeft, TopLeft, 24f, -166f, w, (h + gap) * count);
             Layer(root);
             var row = root.gameObject.AddComponent<HudPotionCards>();
-            row.cardWidth = w;
+            row.cardHeight = h;
             row.gap = gap;
             row.unknownIcon = art.unknownPotion;
             row.fallbackIcon = art.flask;
-            row.cards = new HudPotionCard[3];
+            row.cards = new HudPotionCard[count];
 
             for (int i = 0; i < row.cards.Length; i++)
             {
                 var sample = (PotionType)i;
                 Color colour = PotionCatalog.Color(sample);
-                Image plate = PanelBox("Potion Card " + (i + 1), root, UiKit.Ink, Top, Top, (i - 1) * (w + gap), 0f, w, h);
+                Image plate = PanelBox("Potion Card " + (i + 1), root, UiKit.Ink, TopLeft, TopLeft, 0f, -i * (h + gap), w, h);
                 var card = plate.gameObject.AddComponent<HudPotionCard>();
                 row.cards[i] = card;
                 card.root = plate.rectTransform;
@@ -360,16 +363,16 @@ namespace PotionGiant.EditorTools
                 card.title.resizeTextMaxSize = 22;
                 card.title.verticalOverflow = VerticalWrapMode.Truncate;
                 card.target = Line("Target", plate.transform, "Target: Village", 16, TextAnchor.MiddleLeft, UiKit.TextDim, FontStyle.Bold, TopLeft, Left, 108f, -44f, 190f, 20f);
-                card.phase = Line("Phase", plate.transform, "IMPACT IN", 12, TextAnchor.MiddleRight, UiKit.TextDim, FontStyle.Bold, TopRight, Right, -14f, -14f, 80f, 14f, false);
+                card.phase = Line("Phase", plate.transform, "IMPACT IN", 14, TextAnchor.MiddleRight, UiKit.TextDim, FontStyle.Bold, TopRight, Right, -14f, -14f, 80f, 14f, false);
                 card.timer = Line("Timer", plate.transform, "5 s", 26, TextAnchor.MiddleRight, UiKit.TextMain, FontStyle.Bold, TopRight, Right, -14f, -36f, 80f, 30f);
-                card.advice = UiKit.Label("Advice", plate.transform, Refuge.Advice(sample), 16, TextAnchor.UpperLeft, UiKit.TextMain, FontStyle.Normal, true);
+                card.advice = UiKit.Label("Advice", plate.transform, Refuge.Advice(sample), 17, TextAnchor.UpperLeft, UiKit.TextMain, FontStyle.Normal, true);
                 UiKit.Place(card.advice.rectTransform, TopLeft, TopLeft, new Vector2(108f, -58f), new Vector2(w - 108f - 12f, 44f));
             }
         }
 
         void BuildToasts(Transform hud)
         {
-            RectTransform root = Box("Toasts", hud, Top, Top, 0f, -236f, 760f, 124f);
+            RectTransform root = Box("Toasts", hud, Top, Top, 0f, -124f, 760f, 124f);
             Layer(root);
             var toasts = root.gameObject.AddComponent<HudToasts>();
             toasts.entries = new HudToasts.Entry[3];

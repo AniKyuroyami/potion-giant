@@ -29,6 +29,7 @@ namespace PotionGiant
         [Tooltip("Indexed by RefugeKind: Lookout, Shelter, Clearing, HighGround.")] public Sprite[] kindIcons = new Sprite[4];
         [Tooltip("Metres above the stand point the marker hovers.")] public float hoverHeight = 2.6f;
         public float marginSide = 110f;
+        public float marginLeft = 110f;
         public float marginTop = 270f;
         public float marginBottom = 250f;
 
@@ -326,7 +327,7 @@ namespace PotionGiant
                 y = Mathf.Lerp(y, -rect.height, Mathf.Clamp01((off - 90f) / 45f));
             }
 
-            float left = -halfW + marginSide, right = halfW - marginSide;
+            float left = -halfW + marginLeft, right = halfW - marginSide;
             float bottom = -halfH + marginBottom, top = halfH - marginTop;
             bool inside = projected && x >= left && x <= right && y >= bottom && y <= top;
             nearCentre = inside && Mathf.Abs(x) < 160f && Mathf.Abs(y) < 130f;

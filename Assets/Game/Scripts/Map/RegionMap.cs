@@ -25,6 +25,7 @@ namespace PotionGiant
         public const float PitFloor = -10f;
         public const float RoadHeight = 5f;
         public const float PlateauHeight = 20f;
+        public const float SpawnRadius = 50f;     // where a run starts: the village side, far enough back to see the whole giant
         public const float FloodTop = 12f;         // flood tops out here
         public const float AcidTop = 6.2f;         // acid fog tops out here
         public const float LookoutDeckAboveBase = 14.7f;

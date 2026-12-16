@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace PotionGiant
 {
     /// <summary>
-    /// One potion card under the compass: icon inside a countdown ring, disaster name, target region, time left and
+    /// One potion card in the column on the left: icon inside a countdown ring, disaster name, target region, time left and
     /// one line of advice. A view only: HudPotionCards binds a PotionThrow to it and drives everything.
     /// </summary>
     [DisallowMultipleComponent]
@@ -29,8 +29,8 @@ namespace PotionGiant
         [System.NonSerialized] public float startTime;
         [System.NonSerialized] public float popTime = -10f;
         [System.NonSerialized] public float alpha;
-        [System.NonSerialized] public float x;
-        [System.NonSerialized] public float targetX;
+        [System.NonSerialized] public float y;       // distance down the column, eases towards slot
+        [System.NonSerialized] public float slot;
         [System.NonSerialized] public int stateKey = -1;
         [System.NonSerialized] public int shownSeconds = -1;
         [System.NonSerialized] public Color ringColor = Color.white;
