@@ -349,7 +349,7 @@ namespace PotionGiant.EditorTools
             }
             if (ctx.mainCamera != null)
             {
-                ctx.mainCamera.clearFlags = CameraClearFlags.SolidColor;
+                ctx.mainCamera.clearFlags = CameraClearFlags.Skybox;
                 ctx.mainCamera.backgroundColor = clear.skyColor;
             }
         }

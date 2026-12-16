@@ -512,7 +512,7 @@ namespace PotionGiant
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
                 RenderSettings.ambientMode = AmbientMode.Flat;
-                if (cam != null) cam.clearFlags = CameraClearFlags.SolidColor;
+                if (cam != null) cam.clearFlags = CameraClearFlags.Skybox;
             }
 
             if (force || Mathf.Abs(end - sentFogEnd) > 0.05f || Mathf.Abs(start - sentFogStart) > 0.05f)
