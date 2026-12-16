@@ -22,7 +22,7 @@ namespace PotionGiant.EditorTools
             body.radius = 0.35f;
             body.center = new Vector3(0f, 0.9f, 0f);
             body.slopeLimit = 50f;
-            body.stepOffset = 0.4f;
+            body.stepOffset = 0.5f;
             body.skinWidth = 0.035f;
             body.minMoveDistance = 0f;
 

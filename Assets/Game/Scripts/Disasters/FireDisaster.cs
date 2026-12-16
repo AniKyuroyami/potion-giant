@@ -69,7 +69,8 @@ namespace PotionGiant
         float patchRadius, patchTimer;
 
         float spreadTimer, quarterTimer;
-        float steamTimer, steamPrevCap = float.MaxValue;
+        float steamTimer;
+        bool burningOut;
         bool steamOwned;
         float lastSteamSfx = -10f;
         bool massExtinguish;
@@ -126,7 +127,7 @@ namespace PotionGiant
             base.OnDisable();
             Burnable.Extinguished -= HandleExtinguished;
             if (patchActive) { patchActive = false; FireSources.Remove(patchSource); }
-            EndSteamVisibility(false);
+            EndSteamVisibility();
             SetFireLoop(0f);
         }
 
@@ -185,6 +186,7 @@ namespace PotionGiant
                 if (mul < 0.05f) mul = 1f;
                 float radius = lit == 0 ? PatchRadius : EmberPatchRadius;
                 float seconds = lit == 0 ? PatchSeconds * mul : EmberPatchSeconds;
+                radius = Mathf.Min(radius, RegionMap.Radius(impact) - RegionMap.RoadOuter);     // never across the ring road
                 radius = SafePatchRadius(impact, radius);
                 if (radius >= 1.5f && RegionMap.Radius(impact) >= RegionMap.RoadOuter) StartPatch(impact, radius, seconds);
             }
@@ -199,6 +201,12 @@ namespace PotionGiant
                 End();
                 return;
             }
+            if (Remaining <= BurnOutSeconds)
+            {
+                // The last seconds: everything goes out, so nothing hurts any more once the fire is declared over.
+                if (!burningOut) { burningOut = true; BurnOut(Mathf.Max(0.1f, Remaining)); }
+                return;
+            }
             float mul = G.Weather.Mods.fireSpreadIntervalMul;
             if (mul < 0.05f) mul = 1f;
             spreadTimer += dt;
@@ -211,10 +219,16 @@ namespace PotionGiant
 
         protected override void OnEnd()
         {
-            // The fire is over: whatever is still alight burns out quickly and stays charred.
+            // Cut short: whatever is still alight burns out quickly and stays charred.
+            BurnOut(BurnOutSeconds);
+            burningOut = false;
+        }
+
+        void BurnOut(float seconds)
+        {
             List<Burnable> burning = Burnable.Burning;
-            for (int i = 0; i < burning.Count; i++) burning[i].BurnOutWithin(BurnOutSeconds);
-            if (patchActive && patchTimer > BurnOutSeconds) patchTimer = BurnOutSeconds;
+            for (int i = 0; i < burning.Count; i++) burning[i].BurnOutWithin(seconds);
+            if (patchActive && patchTimer > seconds) patchTimer = seconds;
         }
 
         protected override void OnRunReset()
@@ -225,7 +239,7 @@ namespace PotionGiant
             if (hasGroundFire) groundFire.Kill();
             if (hasBurst) impactBurst.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             if (hasSteam) steam.Clear(true);
-            EndSteamVisibility(false);
+            EndSteamVisibility();
             SetFireLoop(0f);
             spreadTimer = 0f;
             quarterTimer = 0f;
@@ -276,14 +290,10 @@ namespace PotionGiant
                 steamTimer -= dt;
                 if (steamTimer > 0f)
                 {
-                    // Keep the cap down even if another system rewrites it, remembering what it wanted.
-                    if (Hazards.VisibilityCap > SteamVisibility)
-                    {
-                        steamPrevCap = Hazards.VisibilityCap;
-                        Hazards.VisibilityCap = SteamVisibility;
-                    }
+                    // Keep the cap down even if another system rewrites it.
+                    if (Hazards.VisibilityCap > SteamVisibility) Hazards.VisibilityCap = SteamVisibility;
                 }
-                else EndSteamVisibility(true);
+                else EndSteamVisibility();
             }
 
             if (patchActive)
@@ -398,7 +408,7 @@ namespace PotionGiant
             SetFireLoop(any ? Mathf.Clamp01(0.12f + heard * 0.25f) : 0f);
 
             if (nearestEdge > DamageReach) return;
-            if (!player.Exists || !player.IsAlive || player.HeadUnderwater) return;
+            if (!G.Flow.RunActive || !player.Exists || !player.IsAlive || player.HeadUnderwater) return;
             float intensity = Running ? Intensity : G.Flow.Intensity;
             if (intensity < 1f) intensity = 1f;
             player.Damage(new DamageInfo(DamagePerSecond * intensity * QuarterTick, DamageKind.Fire, nearestPos));
@@ -422,8 +432,10 @@ namespace PotionGiant
             {
                 Refuge r = refuges[i];
                 if (r.kind != RefugeKind.Clearing) continue;
-                float dx = r.standPoint.x - pos.x, dz = r.standPoint.z - pos.z;
-                float allowed = Mathf.Sqrt(dx * dx + dz * dz) - (DamageReach + 4f);
+                // Measured from the middle of the circle: the safe zone reaches 10.5 m out on the side of the stand point.
+                Vector3 c = r.transform.position;
+                float dx = c.x - pos.x, dz = c.z - pos.z;
+                float allowed = Mathf.Sqrt(dx * dx + dz * dz) - (DamageReach + 10.5f);
                 if (allowed < radius) radius = allowed;
             }
             return radius;
@@ -481,29 +493,18 @@ namespace PotionGiant
             }
             steamTimer = SteamSeconds;
             steamOwned = true;
-            steamPrevCap = float.MaxValue;
-            if (Hazards.VisibilityCap > SteamVisibility)
-            {
-                steamPrevCap = Hazards.VisibilityCap;
-                Hazards.VisibilityCap = SteamVisibility;
-            }
+            if (Hazards.VisibilityCap > SteamVisibility) Hazards.VisibilityCap = SteamVisibility;
             G.Audio.Play(Sfx.Steam, 1f);
             GameEvents.RaiseToast("Steam! The blizzard put the fire out");
         }
 
-        /// <summary>Gives the visibility cap back. handBack = false removes it outright (run reset, scene teardown).</summary>
-        void EndSteamVisibility(bool handBack)
+        /// <summary>Lifts the steam's visibility cap. A blizzard that is still going sets its own again on its next tick.</summary>
+        void EndSteamVisibility()
         {
             steamTimer = 0f;
             if (!steamOwned) return;
             steamOwned = false;
-            if (Hazards.VisibilityCap <= SteamVisibility + 0.01f)
-            {
-                // Still our cap: hand it back to the blizzard if that is still going, otherwise remove it.
-                bool blizzard = handBack && Disaster.IsRunning(PotionType.White) && steamPrevCap > SteamVisibility;
-                Hazards.VisibilityCap = blizzard ? steamPrevCap : float.MaxValue;
-            }
-            steamPrevCap = float.MaxValue;
+            if (Hazards.VisibilityCap <= SteamVisibility + 0.01f) Hazards.VisibilityCap = float.MaxValue;
         }
 
         void HandleExtinguished(Burnable b)

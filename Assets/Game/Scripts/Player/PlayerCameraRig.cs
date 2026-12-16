@@ -27,7 +27,11 @@ namespace PotionGiant
         bool dead;
 
         public float Pitch { get { return pitch; } }
-        public void SetBaseFov(float fov) { baseFov = Mathf.Clamp(fov, 50f, 110f); }
+        public void SetBaseFov(float fov)
+        {
+            baseFov = Mathf.Clamp(fov, 50f, 110f);
+            if (cam != null) cam.fieldOfView = baseFov + fovKick;    // visible right away, also while paused
+        }
 
         public void AddPitch(float degrees) { pitch = Mathf.Clamp(pitch - degrees, -88f, 88f); }
 

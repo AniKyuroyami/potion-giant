@@ -656,10 +656,10 @@ namespace PotionGiant.Dev
                 if (r == null) continue;
                 if (r.kind == RefugeKind.Lookout) lookouts++;
                 else if (r.kind == RefugeKind.Shelter) shelters++;
-                else clearings++;
+                else if (r.kind == RefugeKind.Clearing) clearings++;
                 if (r.beacon != null) beacons++;
             }
-            PlaytestReport.Check(Refuge.All.Count == 26, "game: Refuge.All.Count == 26 (is " + Refuge.All.Count + ": " + lookouts + " lookouts, " +
+            PlaytestReport.Check(Refuge.All.Count == 28, "game: Refuge.All.Count == 28 (is " + Refuge.All.Count + ": " + lookouts + " lookouts, " +
                 shelters + " shelters, " + clearings + " stone circles; " + beacons + " have a beacon)");
             string refugeProblems = RefugeProblems();
             PlaytestReport.Check(refugeProblems.Length == 0, "game: every refuge standPoint is sane" + (refugeProblems.Length == 0

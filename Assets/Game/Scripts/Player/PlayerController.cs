@@ -19,20 +19,22 @@ namespace PotionGiant
         public PlayerCameraRig rig;
 
         [Header("Movement")]
-        public float walkSpeed = 6f;
-        public float sprintSpeed = 9f;
-        public float jumpHeight = 1.4f;
+        public float walkSpeed = 4.2f;
+        public float sprintSpeed = 7f;
+        public float crouchSpeed = 2.2f;
+        public float jumpHeight = 1.25f;
         public float gravity = 25f;
-        public float groundAcceleration = 60f;
-        public float airAcceleration = 18f;
-        public float iceAcceleration = 7f;
+        public float groundAcceleration = 30f;
+        public float stopAcceleration = 42f;
+        public float airAcceleration = 12f;
+        public float iceAcceleration = 5f;
         public float coyoteTime = 0.12f;
         public float jumpBuffer = 0.13f;
         [Tooltip("Water deeper than this halves the speed.")] public float wadeDepth = 1.2f;
 
         [Header("Stamina")]
-        public float staminaSeconds = 5f;
-        public float staminaRefillSeconds = 3f;
+        public float staminaSeconds = 7f;
+        public float staminaRefillSeconds = 5f;
         public float staminaRegenDelay = 1f;
 
         [Header("Look")]
@@ -42,6 +44,7 @@ namespace PotionGiant
         const float KillHeight = -30f;
         const float MaxStep = 1f / 30f;
         const float MaxFall = 45f;
+        const float SteepNormal = 0.62f;
 
         PlayerControls controls;
         Transform tr;
@@ -55,6 +58,8 @@ namespace PotionGiant
         bool grounded, onIce, sprintToggled, sprinting, controlEnabled = true, airJumpUsed;
         Vector3 groundNormal = Vector3.up;
         int groundLayer = -1;
+        bool tooSteep;
+        float steepTime;
         float sensitivity = 1f;
         bool invertY;
         float hurtSoundTimer;
@@ -98,6 +103,7 @@ namespace PotionGiant
 
             if (outcome == DamageOutcome.Revived)
             {
+                status.ResetMeters();      // full lungs and warm again, or the same hazard would kill right away
                 G.Audio.Play(Sfx.Revive);
                 GameEvents.RaisePlayerRevived();
                 GameEvents.RaiseToast("Second Wind! Back up with 30 HP");
@@ -252,7 +258,8 @@ namespace PotionGiant
 
             if (!health.IsAlive) return;
             if (RegionMap.InPit(feet) && feet.y < RegionMap.PoolLevel + 0.2f) Kill(new DamageInfo(0f, DamageKind.PotionPool));
-            else if (feet.y < KillHeight) Kill(new DamageInfo(0f, DamageKind.Other));
+            else if (feet.y < KillHeight)
+                Kill(new DamageInfo(0f, RegionMap.Radius(feet) > RegionMap.RegionOuter ? DamageKind.Drowning : DamageKind.Other));
         }
 
         void Look(float dt)
@@ -299,7 +306,8 @@ namespace PotionGiant
             float a = yaw * Mathf.Deg2Rad;
             float sin = Mathf.Sin(a), cos = Mathf.Cos(a);
             var wish = new Vector3((input.x * cos + input.y * sin) * target, 0f, (input.y * cos - input.x * sin) * target);
-            float accel = !grounded ? airAcceleration : onIce ? iceAcceleration : groundAcceleration;
+            float accel = !grounded ? airAcceleration : onIce ? iceAcceleration
+                : wish.sqrMagnitude < 0.01f ? stopAcceleration : groundAcceleration;
             move = Vector3.MoveTowards(move, wish, accel * dt);
 
             // Knockback fades: fast on the ground, slowly in the air and on ice.
@@ -311,8 +319,9 @@ namespace PotionGiant
             bool wasGrounded = grounded;
             if (grounded)
             {
-                airJumpUsed = false;
-                if (vertical < 0f) vertical = -3f;      // keeps the body on slopes and ramps
+                if (!tooSteep) airJumpUsed = false;
+                // Keeps the body on slopes and ramps at any speed (1.2 = tangent of the 50 degree slope limit).
+                if (vertical < 0f) vertical = -Mathf.Max(3f, new Vector2(move.x + push.x, move.z + push.z).magnitude * 1.2f);
                 if (pendingLift > gravity * dt) { vertical = pendingLift; grounded = false; sinceGrounded = 1f; }
             }
             else vertical += pendingLift;
@@ -320,7 +329,8 @@ namespace PotionGiant
 
             if (sinceJumpPressed < jumpBuffer)
             {
-                bool groundJump = sinceGrounded < coyoteTime;
+                // No climbing of cliff faces by jumping, but never trap someone who is wedged on one.
+                bool groundJump = sinceGrounded < coyoteTime && (!tooSteep || steepTime > 0.35f);
                 bool airJump = !groundJump && !airJumpUsed && G.Progress.HasPerk(PerkId.DoubleJump);
                 if (groundJump || airJump)
                 {
@@ -334,14 +344,23 @@ namespace PotionGiant
             if (!grounded) vertical = Mathf.Max(vertical - gravity * dt, -MaxFall);
 
             Vector3 velocity = move + push;
-            if (!status.Sheltered) { Vector3 wind = G.Weather.WindAt(tr.position); velocity.x += wind.x; velocity.z += wind.z; }
+            Vector3 here = tr.position;
+            if (!status.Sheltered)
+            {
+                // Wind never blows anyone into the pit.
+                Vector3 wind = MeteorTornadoMath.SafePush(here, G.Weather.WindAt(here), RegionMap.RoadOuter, RegionMap.CoastRadius - 6f, false);
+                velocity.x += wind.x;
+                velocity.z += wind.z;
+            }
 
             // Too steep to stand on: slide down.
-            if (wasGrounded && groundNormal.y < 0.62f && groundNormal.y > 0.05f)
+            if (wasGrounded && tooSteep)
             {
                 var down = new Vector3(groundNormal.x, 0f, groundNormal.z).normalized;
                 velocity += down * 6f;
             }
+            // The island ends at the waterline: no walking out over the ice.
+            velocity = MeteorTornadoMath.SafePush(here, velocity, 0f, RegionMap.CoastRadius - 2f, false);
             velocity.y = vertical;
 
             float fallSpeed = -vertical;
@@ -355,13 +374,30 @@ namespace PotionGiant
                 if (!wasGrounded && fallSpeed > 5f) rig.Land(fallSpeed);
                 grounded = true;
                 onIce = groundLayer >= 0 && groundLayer == Layers.Water;
+                tooSteep = IsTooSteep();
+                steepTime = tooSteep ? steepTime + dt : 0f;
             }
             else
             {
                 if (wasGrounded && vertical < 0f) vertical = 0f;   // walked off an edge: start falling from rest
                 grounded = false;
                 onIce = false;
+                tooSteep = false;
+                steepTime = 0f;
             }
+        }
+
+        /// <summary>
+        /// The contact normal alone is not enough: a capsule resting on the edge of a step reports a steep normal too.
+        /// Only a steep surface right below the feet counts.
+        /// </summary>
+        bool IsTooSteep()
+        {
+            if (groundNormal.y >= SteepNormal || groundNormal.y < 0.05f) return false;
+            RaycastHit hit;
+            Vector3 from = tr.position + Vector3.up * 0.5f;
+            if (!Physics.Raycast(from, Vector3.down, out hit, 1.4f, Layers.GroundMask, QueryTriggerInteraction.Ignore)) return true;
+            return hit.normal.y < SteepNormal;
         }
 
         void OnControllerColliderHit(ControllerColliderHit hit)

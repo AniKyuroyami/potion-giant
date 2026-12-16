@@ -26,7 +26,7 @@ namespace PotionGiant
         public Image icon;
         public Text label;
         public Text distance;
-        [Tooltip("Indexed by RefugeKind: Lookout, Shelter, Clearing.")] public Sprite[] kindIcons = new Sprite[3];
+        [Tooltip("Indexed by RefugeKind: Lookout, Shelter, Clearing, HighGround.")] public Sprite[] kindIcons = new Sprite[4];
         [Tooltip("Metres above the stand point the marker hovers.")] public float hoverHeight = 2.6f;
         public float marginSide = 110f;
         public float marginTop = 270f;
@@ -44,7 +44,7 @@ namespace PotionGiant
         const float SafeSeconds = 0.25f;
         const float ClimbRange = 16f;
         const string ClimbText = "CLIMB THE RAMP", InsideText = "GET INSIDE";
-        static readonly string[] kindNames = { "LOOKOUT TOWER", "STONE SHELTER", "STONE CIRCLE" };
+        static readonly string[] kindNames = { "LOOKOUT TOWER", "STONE SHELTER", "STONE CIRCLE", "HIGH GROUND" };
         // How pressing each potion is when several are active (indexed by PotionType).
         static readonly int[] urgency = { 6, 8, 4, 7, 5, 6, 4, 5 };
 
@@ -194,10 +194,17 @@ namespace PotionGiant
             List<Refuge> all = Refuge.All;
             Refuge best = null;
             float bestCost = float.MaxValue, currentCost = float.MaxValue;
+            bool floodComing = Hazards.FloodActive;
+            for (int k = 0; k < count && !floodComing; k++)
+            {
+                PotionThrow o = list[k];
+                floodComing = o != null && !o.ended && o.type == PotionType.Blue && HudUtil.ColourKnown(o);
+            }
             for (int i = 0; i < all.Count; i++)
             {
                 Refuge r = all[i];
                 if (r == null || !Refuge.Protects(r.kind, threat.type)) continue;
+                if (floodComing && r.standPoint.y < RegionMap.FloodTop) continue;     // would be under water
                 float cost = HudUtil.FlatDistance(from, r.standPoint);
                 for (int k = 0; k < count; k++)
                 {
@@ -208,6 +215,8 @@ namespace PotionGiant
                 if (ReferenceEquals(r, target)) currentCost = cost;
                 if (cost < bestCost) { bestCost = cost; best = r; }
             }
+            // Everything that protects from this one is flooded: take the deck, the flood is the one that kills.
+            if (best == null && floodComing) return Refuge.Nearest(from, PotionType.Blue);
             // Do not flip between two refuges that are about equally far away.
             if (target != null && currentCost < float.MaxValue && bestCost > currentCost - switchMargin) return target;
             return best;
@@ -236,8 +245,8 @@ namespace PotionGiant
                     return pos.y > RegionMap.FloodTop + 0.3f;
                 case PotionType.Green:    // a metre of margin: at 5 m the fog is survivable but laps at your chin
                     return p.EyePosition.y > RegionMap.AcidTop + 1f;
-                case PotionType.Yellow:
-                    return p.Sheltered;
+                case PotionType.Yellow:   // the storm spares the lookout decks while a flood leaves nowhere else to go
+                    return p.Sheltered || (Hazards.FloodActive && Refuge.OnLookoutAboveFlood(pos));
                 case PotionType.White:
                     return p.Sheltered || p.NearFire;
                 case PotionType.Orange:   // falls on one wedge, and near players within 30 m of it; houses do not hold

@@ -30,6 +30,8 @@ namespace PotionGiant
         public bool NearFire { get; private set; }
 
         float checkTimer, damageTimer;
+        Collider lastRoof;
+        bool lastRoofOpen;
 
         public void ResetMeters()
         {
@@ -49,7 +51,7 @@ namespace PotionGiant
         {
             checkTimer = checkInterval;
             Region = RegionMap.RegionAt(feet);
-            Sheltered = Physics.Raycast(eye, Vector3.up, shelterHeight, Layers.RoofMask, QueryTriggerInteraction.Ignore);
+            Sheltered = UnderRoof(eye);
 
             // Still water under ice cannot drown anyone; a flood in motion stays liquid even in a blizzard.
             bool solidIce = Hazards.WaterFrozen && !Hazards.FloodActive;
@@ -57,6 +59,20 @@ namespace PotionGiant
             HeadUnderwater = !onIce && !solidIce && eye.y < Hazards.WaterLevel;
             InAcidFog = Hazards.AcidAt(eye);
             NearFire = FireSources.AnyWithin(feet, warmRange);
+        }
+
+        /// <summary>A roof overhead. The underside of a lookout tower's ramps and deck is open to the weather and does not count.</summary>
+        bool UnderRoof(Vector3 eye)
+        {
+            RaycastHit hit;
+            if (!Physics.Raycast(eye, Vector3.up, out hit, shelterHeight, Layers.RoofMask, QueryTriggerInteraction.Ignore)) return false;
+            if (!ReferenceEquals(hit.collider, lastRoof))
+            {
+                lastRoof = hit.collider;
+                var map = lastRoof.GetComponentInParent<MapObject>();
+                lastRoofOpen = map != null && map.kind == MapObjectKind.LookoutTower;
+            }
+            return !lastRoofOpen;
         }
 
         /// <summary>Advances the meters and deals damage over time through the given player.</summary>

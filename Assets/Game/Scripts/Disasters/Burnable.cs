@@ -84,7 +84,7 @@ namespace PotionGiant
                 if (State != BurnState.Fresh || !enabled || !gameObject.activeInHierarchy) return false;
                 if (IsSubmerged) return false;
                 MapObject m = Map;
-                return m == null || !m.destroyed || m.IsTreeLike;
+                return m == null || !m.destroyed;      // an uprooted tree or a collapsed house is no longer there to burn
             }
         }
 
@@ -173,6 +173,8 @@ namespace PotionGiant
             if (tickTimer > 0f) return;
             tickTimer = TickInterval;
             if (IsSubmerged) { Extinguish(); return; }
+            MapObject m = Map;
+            if (m != null && m.destroyed && !markedDestroyed) { FinishBurning(); return; }    // torn away while burning
             RefreshBurnTint();
         }
 

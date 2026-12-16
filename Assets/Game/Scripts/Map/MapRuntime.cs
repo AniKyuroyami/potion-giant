@@ -8,7 +8,12 @@ namespace PotionGiant
     {
         public MapHeightData heightData;
 
-        void Awake() { RegionMap.SetHeightData(heightData); }
+        void Awake()
+        {
+            // Hazards are static: a run that was quit in the middle of a blizzard must not leave ice and fog behind.
+            Hazards.Reset();
+            RegionMap.SetHeightData(heightData);
+        }
         void OnEnable() { RegionMap.SetHeightData(heightData); }
     }
 
@@ -52,7 +57,8 @@ namespace PotionGiant
                 transform.position = p;
             }
 
-            int wanted = frozen ? 1 : (Hazards.WaterContactDps > 0f ? 2 : 0);
+            // A flood in motion stays liquid, so it must never look like ice.
+            int wanted = frozen && !Hazards.FloodActive ? 1 : (Hazards.WaterContactDps > 0f ? 2 : 0);
             if (wanted != look && waterRenderer != null)
             {
                 look = wanted;

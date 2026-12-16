@@ -43,6 +43,7 @@ namespace PotionGiant
         [System.NonSerialized] public Vector3 markNormal;
         [System.NonSerialized] public Vector3 spinAxis;
         [System.NonSerialized] public float spinSpeed;
+        [System.NonSerialized] public bool houseWarned;      // the house's collapse ring is already showing
         [System.NonSerialized] public int houseIndex;        // index into the disaster's house list, -1 = none
         [System.NonSerialized] public bool onWater;
         [System.NonSerialized] public bool leaveScorch;

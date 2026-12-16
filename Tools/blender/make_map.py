@@ -37,7 +37,7 @@ def weights(x, y):
     return w
 
 
-def terrain_h(x, y):
+def terrain_base(x, y):
     r = math.hypot(x, y)
     if r < 1e-6:
         return -10.0
@@ -60,6 +60,40 @@ def terrain_h(x, y):
     h = lerp(h, -10.0, sstep(22.0, 17.0, r))
     h = lerp(h, -4.0, sstep(R_OUT, R_COAST, r))
     return h
+
+
+# Level pads: the ground is flattened under every refuge so floors meet the ground on all sides.
+# (region, angle offset, radius, fully level radius, blend radius)
+LOOKOUTS = [(k, off, r) for k in ("village", "forest", "swamp", "ruins") for off, r in ((-13.0, 72.0), (12.0, 122.0))]
+SHELTERS = [("forest", 10.0, 60.0), ("forest", -12.0, 115.0), ("swamp", 14.0, 62.0), ("swamp", -12.0, 112.0),
+            ("cliffs", -10.0, 60.0), ("cliffs", 8.0, 112.0), ("cliffs", -14.0, 132.0), ("village", 17.0, 106.0), ("ruins", 15.0, 100.0)]
+CIRCLES = [("forest", 2.0, 93.0), ("forest", -22.0, 50.0), ("forest", 24.0, 138.0), ("village", 0.0, 62.0), ("village", -20.0, 128.0),
+           ("ruins", -14.0, 64.0), ("ruins", -2.0, 126.0), ("swamp", 0.0, 90.0), ("cliffs", 22.0, 50.0)]
+PADS = []
+
+
+def at(key, off, r):
+    a = math.radians(REG[key] + off)
+    return r * math.cos(a), r * math.sin(a), a
+
+
+def make_pads():
+    for spots, inner, outer, low in ((CIRCLES, 9.5, 17.0, 0.3), (SHELTERS, 5.5, 11.0, 0.2)):
+        for key, off, r in spots:
+            x, y, _ = at(key, off, r)
+            PADS.append((x, y, inner, outer, max(terrain_base(x, y), low)))
+
+
+def terrain_h(x, y):
+    h = terrain_base(x, y)
+    for px, py, inner, outer, ph in PADS:
+        d = (x - px) ** 2 + (y - py) ** 2
+        if d < outer * outer:
+            h = lerp(ph, h, sstep(inner, outer, math.sqrt(d)))
+    return h
+
+
+make_pads()
 
 
 def terrain_mat(x, y):

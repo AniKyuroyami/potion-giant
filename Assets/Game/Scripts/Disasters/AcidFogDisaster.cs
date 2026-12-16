@@ -80,9 +80,9 @@ namespace PotionGiant
             CacheModules();
             Vector3 o = Impact;
             groundAtImpact = RegionMap.GroundHeight(o.x, o.z);
-            // Starts as a film on the ground where the bottle broke, but never above the level where 5 m ground is
-            // still only ankle-deep: a potion on the cliff plateau pours down instead of burying the island at once.
-            startLevel = Mathf.Min(groundAtImpact + 0.1f, RegionMap.AcidTop - 1.2f);
+            // The fog pours down to the lowest ground first and rises from there, wherever the bottle broke. Starting at
+            // the impact's height would put the swamp under it within seconds, before anyone there could climb.
+            startLevel = Mathf.Min(groundAtImpact + 0.1f, RegionMap.SeaLevel + 0.3f);
 
             Hazards.AcidOrigin = o;
             Hazards.AcidRadius = StartRadius;

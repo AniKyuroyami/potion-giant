@@ -181,7 +181,7 @@ namespace PotionGiant
                 if (u.phase == MeteorUnit.Falling)
                 {
                     if (u.timer >= telegraphTime) Land(u);
-                    else ShowFalling(u, dt);
+                    else { WarnHouse(u); ShowFalling(u, dt); }
                 }
                 else ShowBlast(u);
             }
@@ -192,7 +192,26 @@ namespace PotionGiant
             if (!wired) return;
             // Normally nothing is left in the air (see OnTick). If the disaster is cut short, call the rocks off.
             for (int i = 0; i < meteors.Length; i++)
-                if (meteors[i].phase == MeteorUnit.Falling) Retire(meteors[i]);
+                if (meteors[i].phase == MeteorUnit.Falling)
+                {
+                    MeteorUnit u = meteors[i];
+                    if (u.houseWarned && u.houseIndex >= 0 && u.houseIndex < houseParts.Count && houseParts[u.houseIndex] != null)
+                        houseParts[u.houseIndex].CancelWarning();
+                    Retire(u);
+                }
+        }
+
+        /// <summary>
+        /// A hit house comes down on everyone around it, not only inside the meteor's circle, so the whole footprint is
+        /// marked while the rock is still falling. The warning is timed to run out just after the impact, which ends it.
+        /// </summary>
+        void WarnHouse(MeteorUnit u)
+        {
+            if (u.houseWarned || u.houseIndex < 0 || u.houseIndex >= houseParts.Count) return;
+            if (u.timer < telegraphTime - Collapsible.WarningTime + 0.05f) return;
+            u.houseWarned = true;
+            Collapsible house = houseParts[u.houseIndex];
+            if (house != null) house.Collapse(u.intensity);
         }
 
         protected override void OnRunReset()
@@ -336,6 +355,7 @@ namespace PotionGiant
                 u.leaveScorch = true;
             }
             u.houseIndex = house;
+            u.houseWarned = false;
 
             // Ponds, the sea and flood water: it lands on the surface.
             u.onWater = false;
@@ -359,9 +379,7 @@ namespace PotionGiant
                 if (m == null || m.destroyed) continue;
                 Collapsible c = houseParts[i];
                 if (c == null || !c.Standing) continue;
-                Vector3 p = m.Position;
-                float dx = p.x - x, dz = p.z - z;
-                if (dx * dx + dz * dz <= m.footprintRadius * m.footprintRadius) return i;
+                if (c.InDangerZone(new Vector3(x, m.baseY + 1f, z), 0.5f)) return i;
             }
             return -1;
         }

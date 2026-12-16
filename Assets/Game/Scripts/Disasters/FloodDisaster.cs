@@ -245,7 +245,7 @@ namespace PotionGiant
         /// </summary>
         void EmitShore(float dt, bool moving)
         {
-            if (!hasFoam || Hazards.WaterFrozen) return;
+            if (!hasFoam) return;
             foamBudget += (moving ? 26f : 9f) * dt;
             int n = (int)foamBudget;
             if (n <= 0) return;

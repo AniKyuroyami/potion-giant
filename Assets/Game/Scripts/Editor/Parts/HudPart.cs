@@ -172,7 +172,7 @@ namespace PotionGiant.EditorTools
             guide.icon = ImageBox("Icon", marker, art.lookout, Color.white, Mid, Mid, 0f, 0f, 44f, 44f);
             guide.distance = Line("Distance", marker, "42 m", 24, TextAnchor.MiddleCenter, UiKit.TextMain, FontStyle.Bold, Mid, Mid, 0f, 68f, 140f, 28f);
             guide.label = Line("Label", marker, "LOOKOUT TOWER", 16, TextAnchor.MiddleCenter, UiKit.Good, FontStyle.Bold, Mid, Mid, 0f, 92f, 240f, 22f);
-            guide.kindIcons = new[] { art.lookout, art.shelter, art.clearing };
+            guide.kindIcons = new[] { art.lookout, art.shelter, art.clearing, art.lookout };
             guide.marginTop = 350f;   // clear of the compass, the potion cards and the marker's own text
 
             Image safe = PanelBox("Safe Here", root, new Color(0.08f, 0.32f, 0.15f, 0.90f), Bottom, Mid, 0f, 300f, 320f, 48f);

@@ -179,8 +179,10 @@ namespace PotionGiant
         static bool PlayerExposed(IPlayer player)
         {
             if (!player.Exists || !player.IsAlive || player.Sheltered) return false;
-            if (player.EyePosition.y > HighGround) return true;
             Vector3 p = player.Position;
+            // While the land is under water the lookout decks are the only way out, so the storm leaves them alone.
+            if (Hazards.FloodActive && Refuge.OnLookoutAboveFlood(p)) return false;
+            if (player.EyePosition.y > HighGround) return true;
             List<MapObject> all = MapObject.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -205,6 +207,7 @@ namespace PotionGiant
             {
                 MapObject m = all[i];
                 if (!m.IsTall || m == lastTarget) continue;
+                if (m.kind == MapObjectKind.LookoutTower && Hazards.FloodActive) continue;
                 float h = Mathf.Clamp(m.Height, 3f, 40f);
                 float w = h * h;
                 if (m.topY > 18f) w *= 2f;                              // the highest points of the island

@@ -218,6 +218,14 @@ namespace PotionGiant.EditorTools
                 }
             }
 
+            if (game)
+            {
+                // The cliff plateau itself is the flood and acid refuge of the cliffs; two flagged spots let the HUD point at it.
+                Transform cliffs = regionGroups[(int)Region.Cliffs];
+                AddHighGround(ctx, cliffs, RegionMap.Point(Region.Cliffs, 100f, -8f), beaconLookout, cylinder);
+                AddHighGround(ctx, cliffs, RegionMap.Point(Region.Cliffs, 126f, 14f), beaconLookout, cylinder);
+            }
+
             Debug.Log("[PG] Environment: " + counted + " map objects placed (" + ctx.kind + ").");
         }
 
@@ -257,6 +265,13 @@ namespace PotionGiant.EditorTools
             MakeBeam(beacon.transform, "Beam Core", cylinder, beamMat, 0.35f, beamHeight);
             beacon.SetActive(false);
             refuge.beacon = beacon;
+        }
+
+        static void AddHighGround(SceneContext ctx, Transform parent, Vector3 point, Material beam, Mesh cylinder)
+        {
+            GameObject go = ctx.Create("High Ground", parent);
+            go.transform.position = point;
+            AddRefuge(ctx, go, RefugeKind.HighGround, Region.Cliffs, point + Vector3.up * 0.1f, 0.2f, beam, cylinder);
         }
 
         static void MakeBeam(Transform parent, string name, Mesh cylinder, Material mat, float radius, float height)
