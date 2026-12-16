@@ -339,6 +339,7 @@ namespace PotionGiant.EditorTools
                 Color colour = PotionCatalog.Color(sample);
                 Image plate = PanelBox("Potion Card " + (i + 1), root, UiKit.Ink, Top, Top, (i - 1) * (w + gap), 0f, w, h);
                 var card = plate.gameObject.AddComponent<HudPotionCard>();
+                row.cards[i] = card;
                 card.root = plate.rectTransform;
                 card.group = UiKit.Group(plate.gameObject);
                 card.accent = PanelBox("Accent", plate.transform, colour, Left, Left, 3f, 0f, 7f, h - 8f);

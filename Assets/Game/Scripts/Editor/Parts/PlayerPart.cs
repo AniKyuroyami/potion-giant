@@ -1,3 +1,4 @@
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -53,10 +54,50 @@ namespace PotionGiant.EditorTools
             controller.health = health;
             controller.status = status;
             controller.rig = rig;
+            controller.footsteps = player.AddComponent<PlayerFootsteps>();
+            controller.arms = BuildArms(ctx, player, rig, camGo.transform);
 
             SceneContext.SavePrefabConnected(player, "Player");
             ctx.player = player;
             ctx.mainCamera = cam;
+        }
+
+        /// <summary>The player's own arms from Assets/Map/PlayerArms.fbx (Tools/blender/export_arms.py), hung under the camera.</summary>
+        static PlayerArms BuildArms(SceneContext ctx, GameObject player, PlayerCameraRig rig, Transform camera)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Map/PlayerArms.fbx");
+            if (model == null)
+            {
+                Debug.LogWarning("[PG] PlayerPart: Assets/Map/PlayerArms.fbx is missing, the player has no visible arms.");
+                return null;
+            }
+            var arms = player.AddComponent<PlayerArms>();
+            arms.rig = rig;
+            Transform group = ctx.Create("Arms", camera).transform;
+            arms.left = Arm(ctx, model, "Arm Left", group);
+            arms.right = Arm(ctx, model, "Arm Right", group);
+            foreach (Transform t in group.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = player.layer;
+            foreach (Renderer r in group.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return arms;
+        }
+
+        static Transform Arm(SceneContext ctx, GameObject model, string name, Transform parent)
+        {
+            Transform source = null;
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+                if (t.name == name) source = t;
+            if (source == null)
+            {
+                Debug.LogError("[PG] PlayerPart: no object called '" + name + "' in PlayerArms.fbx.");
+                return null;
+            }
+            Transform pivot = ctx.Create(name + " Pivot", parent).transform;
+            GameObject mesh = Object.Instantiate(source.gameObject, pivot);
+            mesh.name = name;
+            mesh.transform.localPosition = Vector3.zero;      // keeps the rotation and scale the model was imported with
+            pivot.localPosition = new Vector3(name == "Arm Left" ? -0.27f : 0.27f, -0.43f, 0.06f);
+            pivot.localRotation = Quaternion.Euler(-9f, name == "Arm Left" ? 11f : -11f, 0f);
+            return pivot;
         }
     }
 }

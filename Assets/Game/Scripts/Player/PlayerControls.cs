@@ -18,6 +18,7 @@ namespace PotionGiant
         readonly InputAction jump;
         readonly InputAction sprintHold;
         readonly InputAction sprintToggle;
+        readonly InputAction crouch;
         bool disposed;
 
         public PlayerControls()
@@ -52,6 +53,11 @@ namespace PotionGiant
 
             sprintToggle = new InputAction("SprintToggle", InputActionType.Button);
             sprintToggle.AddBinding("<Gamepad>/leftStickPress");
+
+            crouch = new InputAction("Crouch", InputActionType.Button);
+            crouch.AddBinding("<Keyboard>/c");
+            crouch.AddBinding("<Keyboard>/leftCtrl");
+            crouch.AddBinding("<Gamepad>/buttonEast");
         }
 
         public void Enable()
@@ -63,6 +69,7 @@ namespace PotionGiant
             jump.Enable();
             sprintHold.Enable();
             sprintToggle.Enable();
+            crouch.Enable();
         }
 
         public void Disable()
@@ -74,6 +81,7 @@ namespace PotionGiant
             jump.Disable();
             sprintHold.Disable();
             sprintToggle.Disable();
+            crouch.Disable();
         }
 
         /// <summary>x = strafe (right positive), y = forward. Magnitude 0..1.</summary>
@@ -84,6 +92,7 @@ namespace PotionGiant
         public Vector2 StickLook { get { return lookStick.ReadValue<Vector2>(); } }
         public bool JumpPressed { get { return jump.WasPressedThisFrame(); } }
         public bool SprintHeld { get { return sprintHold.IsPressed(); } }
+        public bool CrouchHeld { get { return crouch.IsPressed(); } }
         public bool SprintTogglePressed { get { return sprintToggle.WasPressedThisFrame(); } }
 
         public void Dispose()
@@ -97,6 +106,7 @@ namespace PotionGiant
             jump.Dispose();
             sprintHold.Dispose();
             sprintToggle.Dispose();
+            crouch.Dispose();
         }
     }
 }

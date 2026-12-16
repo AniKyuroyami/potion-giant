@@ -17,11 +17,17 @@ namespace PotionGiant
         public PlayerHealth health;
         public PlayerStatus status;
         public PlayerCameraRig rig;
+        public PlayerFootsteps footsteps;
+        public PlayerArms arms;
 
         [Header("Movement")]
         public float walkSpeed = 4.2f;
         public float sprintSpeed = 7f;
         public float crouchSpeed = 2.2f;
+        [Tooltip("Walking backwards is this much slower.")] public float backwardFactor = 0.8f;
+        public float standHeight = 1.8f;
+        public float crouchHeight = 1.15f;
+        [Tooltip("How much of the wind still moves a crouching player.")] public float crouchWindFactor = 0.4f;
         public float jumpHeight = 1.25f;
         public float gravity = 25f;
         public float groundAcceleration = 30f;
@@ -55,7 +61,7 @@ namespace PotionGiant
         float yaw;
         float stamina = 1f, staminaDelay;
         float sinceGrounded = 1f, sinceJumpPressed = 1f;
-        bool grounded, onIce, sprintToggled, sprinting, controlEnabled = true, airJumpUsed;
+        bool grounded, onIce, sprintToggled, sprinting, crouching, controlEnabled = true, airJumpUsed;
         Vector3 groundNormal = Vector3.up;
         int groundLayer = -1;
         bool tooSteep;
@@ -87,6 +93,8 @@ namespace PotionGiant
         public bool InAcidFog { get { return status.InAcidFog; } }
         public bool NearFire { get { return status.NearFire; } }
         public bool OnIce { get { return onIce; } }
+        public bool Crouching { get { return crouching; } }
+        public bool Sprinting { get { return sprinting; } }
         public bool SecondWindUsed { get { return health.SecondWindUsed; } }
 
         public void Damage(DamageInfo info)
@@ -156,6 +164,7 @@ namespace PotionGiant
             staminaDelay = 0f;
             sprintToggled = false;
             sprinting = false;
+            SetCrouch(false);
             airJumpUsed = false;
             hurtSoundTimer = 0f;
             controlEnabled = true;
@@ -182,6 +191,8 @@ namespace PotionGiant
             if (health == null) health = GetComponent<PlayerHealth>();
             if (status == null) status = GetComponent<PlayerStatus>();
             if (rig == null) rig = GetComponent<PlayerCameraRig>();
+            if (footsteps == null) footsteps = GetComponent<PlayerFootsteps>();
+            if (arms == null) arms = GetComponent<PlayerArms>();
             controls = new PlayerControls();
             yaw = tr.eulerAngles.y;
             health.Init();
@@ -235,6 +246,7 @@ namespace PotionGiant
             Vector2 input = hasControl ? Vector2.ClampMagnitude(controls.Move, 1f) : Vector2.zero;
             sinceJumpPressed += dt;
             if (hasControl && controls.JumpPressed) sinceJumpPressed = 0f;
+            UpdateCrouch(hasControl && controls.CrouchHeld);
             UpdateSprint(dt, hasControl, input);
 
             // Small fixed-size steps keep the motion the same at any frame rate or time scale.
@@ -249,10 +261,17 @@ namespace PotionGiant
             Velocity = (tr.position - before) / dt;
 
             float speed = new Vector2(move.x, move.z).magnitude;
-            rig.Apply(dt, speed, grounded, sprinting && speed > walkSpeed * 0.8f);
+            bool running = sprinting && speed > walkSpeed * 0.8f;
+            rig.Apply(dt, speed, Vector3.Dot(move, tr.right), grounded, running, crouching);
+            if (arms != null) arms.Apply(dt, this, grounded ? speed : 0f, running, crouching);
 
             if (!health.IsAlive) return;
             Vector3 feet = tr.position;
+            if (footsteps != null)
+            {
+                if (rig.FootDown) footsteps.Step(feet, status.WaterDepth, crouching, running);
+                footsteps.Breathe(dt, stamina);
+            }
             status.Tick(dt, this, feet, EyePosition, onIce);
             health.Tick(dt, G.Flow.Phase == RunPhase.Calm);
 
@@ -272,11 +291,32 @@ namespace PotionGiant
             tr.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
+        void UpdateCrouch(bool wanted)
+        {
+            if (wanted == crouching) return;
+            if (!wanted)
+            {
+                // Stay down while there is no room to stand up.
+                float r = body.radius * 0.85f;
+                Vector3 from = tr.position + Vector3.up * (crouchHeight - r);
+                if (Physics.SphereCast(from, r, Vector3.up, out RaycastHit hit, standHeight - crouchHeight, Layers.SolidMask, QueryTriggerInteraction.Ignore)) return;
+            }
+            SetCrouch(wanted);
+        }
+
+        void SetCrouch(bool on)
+        {
+            crouching = on;
+            float h = on ? crouchHeight : standHeight;
+            body.height = h;
+            body.center = new Vector3(0f, h * 0.5f, 0f);
+        }
+
         void UpdateSprint(float dt, bool hasControl, Vector2 input)
         {
             if (hasControl && controls.SprintTogglePressed) sprintToggled = !sprintToggled;
             if (input.sqrMagnitude < 0.05f) sprintToggled = false;
-            bool wants = hasControl && (controls.SprintHeld || sprintToggled) && input.y > 0.1f;
+            bool wants = hasControl && !crouching && (controls.SprintHeld || sprintToggled) && input.y > 0.1f;
 
             // Once empty, sprinting needs a little stamina back before it starts again.
             if (wants && stamina > 0f && (sprinting || stamina > 0.12f))
@@ -301,7 +341,8 @@ namespace PotionGiant
             sinceGrounded = grounded ? 0f : sinceGrounded + dt;
 
             // Wanted horizontal velocity.
-            float target = sprinting ? sprintSpeed : walkSpeed;
+            float target = sprinting ? sprintSpeed : crouching ? crouchSpeed : walkSpeed;
+            if (input.y < -0.1f) target *= backwardFactor;
             if (status.WaterDepth > wadeDepth) target *= 0.5f;
             float a = yaw * Mathf.Deg2Rad;
             float sin = Mathf.Sin(a), cos = Mathf.Cos(a);
@@ -349,8 +390,9 @@ namespace PotionGiant
             {
                 // Wind never blows anyone into the pit.
                 Vector3 wind = MeteorTornadoMath.SafePush(here, G.Weather.WindAt(here), RegionMap.RoadOuter, RegionMap.CoastRadius - 6f, false);
-                velocity.x += wind.x;
-                velocity.z += wind.z;
+                float catches = crouching ? crouchWindFactor : 1f;
+                velocity.x += wind.x * catches;
+                velocity.z += wind.z * catches;
             }
 
             // Too steep to stand on: slide down.
@@ -371,7 +413,11 @@ namespace PotionGiant
             if ((hit & CollisionFlags.Above) != 0 && vertical > 0f) vertical = 0f;
             if (below && vertical <= 0f)
             {
-                if (!wasGrounded && fallSpeed > 5f) rig.Land(fallSpeed);
+                if (!wasGrounded && fallSpeed > 4f)
+                {
+                    rig.Land(fallSpeed);
+                    if (footsteps != null && health.IsAlive) footsteps.Land(tr.position, status.WaterDepth, fallSpeed);
+                }
                 grounded = true;
                 onIce = groundLayer >= 0 && groundLayer == Layers.Water;
                 tooSteep = IsTooSteep();

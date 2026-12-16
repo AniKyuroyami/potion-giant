@@ -26,6 +26,7 @@ namespace PotionGiant
         UiClick, UiHover, Coin, Bank, LevelUp, Hurt, Death, Revive, Countdown, Warning,
         PotionRaise, PotionThrow, PotionSmash, Thunder, StrikeWarn, Collapse, Fissure, BoulderRoll, IceCrack, Splash, Ignite, Steam, Taunt,
         MeteorWhistle, MeteorImpact, TornadoFling,
+        FootGrass, FootStone, FootWood, FootSand, FootWater, FootSnow, Land, Breath,
     }
 
     public enum LoopSfx { Rain, Wind, Fire, Flood, Quake, Blizzard, Acid, Tornado }

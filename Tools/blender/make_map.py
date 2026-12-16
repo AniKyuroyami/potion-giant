@@ -1,4 +1,4 @@
-import bpy, bmesh, math, random, json, traceback, os
+import bpy, bmesh, math, random, json, traceback, os, sys, importlib
 from mathutils import Vector, Matrix, Euler, noise
 
 LOG = os.path.join(os.path.dirname(os.path.abspath(SCRIPT_PATH)), "make_map_log.json")
@@ -605,6 +605,21 @@ def get_coll(name, parent):
     return c
 
 
+def load_module(name):
+    # The detailed models live in pg_giant.py, pg_nature.py and pg_structures.py beside this file.
+    here = os.path.dirname(os.path.abspath(SCRIPT_PATH))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    if not os.path.exists(os.path.join(here, name + ".py")):
+        return None
+    return importlib.reload(importlib.import_module(name))
+
+
+def tagged(me):
+    me[TAG] = 1
+    return me
+
+
 def main():
     scene = bpy.data.scenes.get("Island Map")
     if scene is None:
@@ -638,12 +653,31 @@ def main():
 
     rng = random.Random(77)
     M = make_mat
+    m_giant, m_nature, m_struct = load_module("pg_giant"), load_module("pg_nature"), load_module("pg_structures")
+    lib = {}
+    for mod in (m_giant, m_nature, m_struct):
+        if mod is not None:
+            for key, val in mod.build(M).items():
+                lib[key] = [tagged(m) for m in (val if isinstance(val, (list, tuple)) else [val])]
+    info["modules"] = {k: [len(m.polygons) for m in v] for k, v in lib.items()}
+    if m_nature is not None:
+        m_nature.bake_splats(os.path.join(os.path.dirname(os.path.abspath(SCRIPT_PATH)), "..", "..", "Assets", "Game", "Textures", "Terrain"),
+                             terrain_h, weights)
+
+    def model(key, fallback, i=0):
+        # Variant i of a detailed model, or the simple one built in this file when the module is missing.
+        v = lib.get(key)
+        return v[i % len(v)] if v else fallback()
+
+    def variants(key, fallback):
+        return lib.get(key) or fallback()
     t_mats = [M("Map Pit Rock", (0.15, 0.13, 0.17)), M("Map Road Sand", (0.78, 0.68, 0.44)),
               M("Map Beach", (0.80, 0.72, 0.50)), M("Map Village Ground", (0.58, 0.55, 0.30)),
               M("Map Cliff Rock", (0.36, 0.35, 0.34)), M("Map Cliff Top", (0.50, 0.53, 0.44)),
               M("Map Swamp Mud", (0.20, 0.33, 0.25)), M("Map Ruins Ground", (0.56, 0.41, 0.28)),
               M("Map Forest Floor", (0.19, 0.38, 0.13))]
-    place(to_mesh(build_terrain(), "Island Terrain", t_mats, recalc=False), "Island Terrain", c_terrain, (0.0, 0.0, 0.0))
+    ground = tagged(m_nature.terrain(M, terrain_h, weights)) if m_nature is not None else to_mesh(build_terrain(), "Island Terrain", t_mats, recalc=False)
+    place(ground, "Island Terrain", c_terrain, (0.0, 0.0, 0.0))
 
     bm = bmesh.new()
     disc(bm, 400.0, 0.0, 0, 96)
@@ -658,52 +692,44 @@ def main():
               M("Potion Red", (0.90, 0.10, 0.08), 0.15), M("Potion Blue", (0.10, 0.35, 0.95), 0.15),
               M("Potion Yellow", (0.98, 0.82, 0.10), 0.15), M("Potion Green", (0.20, 0.80, 0.15), 0.15),
               M("Potion White", (0.90, 0.95, 1.00), 0.15), M("Potion Cork", (0.45, 0.30, 0.15))]
-    place(to_mesh(build_giant(), "Potion Giant", g_mats), "Potion Giant", c_giant, (0.0, 0.0, 0.0))
-    place(to_mesh(build_giant_arm(), "Giant Arm", [g_mats[0], g_mats[1]]), "Giant Arm", c_giant, GIANT_SHOULDER)
-    place(to_mesh(build_giant_bottle(), "Giant Bottle", [M("Potion Held", (0.90, 0.10, 0.08), 0.15), g_mats[11]]),
+    place(model("Potion Giant", lambda: to_mesh(build_giant(), "Potion Giant", g_mats)), "Potion Giant", c_giant, (0.0, 0.0, 0.0))
+    place(model("Giant Arm", lambda: to_mesh(build_giant_arm(), "Giant Arm", [g_mats[0], g_mats[1]])), "Giant Arm", c_giant, GIANT_SHOULDER)
+    place(model("Giant Bottle", lambda: to_mesh(build_giant_bottle(), "Giant Bottle", [M("Potion Held", (0.90, 0.10, 0.08), 0.15), g_mats[11]])),
           "Giant Bottle", c_giant, GIANT_BOTTLE)
 
     taken = []
     h_mats = [M("House Wall", (0.85, 0.78, 0.62)), M("House Roof", (0.60, 0.20, 0.12)),
               M("House Dark", (0.18, 0.12, 0.09)), M("Clock Face", (0.95, 0.94, 0.88))]
-    tower = to_mesh(build_tower(), "Clock Tower", h_mats)
+    tower = model("Clock Tower", lambda: to_mesh(build_tower(), "Clock Tower", h_mats))
     tx, ty = 0.0, 90.0
     place(tower, "Clock Tower", c_village, (tx, ty, terrain_h(tx, ty) - 0.3), 0.0)
     taken.append((tx, ty, 6.0))
     l_mats = [M("Tower Stone", (0.55, 0.53, 0.50)), M("Tower Wood", (0.45, 0.32, 0.18)), M("Tower Flag", (0.95, 0.45, 0.08), 0.5)]
-    lookout = to_mesh(build_lookout(), "Lookout Tower", l_mats)
-    for key, coll in (("village", c_village), ("forest", c_forest), ("swamp", c_swamp), ("ruins", c_ruins)):
-        for off, r in ((-13.0, 72.0), (12.0, 122.0)):
-            a = math.radians(REG[key] + off)
-            x, y = r * math.cos(a), r * math.sin(a)
-            base = min(terrain_h(x + dx, y + dy) for dx in (-4.8, 0.0, 4.8) for dy in (-4.8, 0.0, 4.8))
-            place(lookout, "Lookout Tower", coll, (x, y, max(base, 0.0) - 0.3), a + math.pi / 2)
-            taken.append((x, y, 8.5))
+    lookout = model("Lookout Tower", lambda: to_mesh(build_lookout(), "Lookout Tower", l_mats))
     colls = {"village": c_village, "forest": c_forest, "swamp": c_swamp, "ruins": c_ruins, "cliffs": c_cliffs}
+    for key, off, r in LOOKOUTS:
+        x, y, a = at(key, off, r)
+        base = min(terrain_h(x + dx, y + dy) for dx in (-4.8, 0.0, 4.8) for dy in (-4.8, 0.0, 4.8))
+        place(lookout, "Lookout Tower", colls[key], (x, y, max(base, 0.0) - 0.3), a + math.pi / 2)
+        taken.append((x, y, 8.5))
     s_mats = [M("Tower Stone", (0.55, 0.53, 0.50)), M("Shelter Roof", (0.30, 0.30, 0.33)), M("Tower Flag", (0.95, 0.45, 0.08), 0.5)]
-    shelter = to_mesh(build_shelter(), "Stone Shelter", s_mats)
-    for key, off, r in (("forest", 10.0, 60.0), ("forest", -12.0, 115.0), ("swamp", 14.0, 62.0), ("swamp", -12.0, 112.0),
-                        ("cliffs", -10.0, 60.0), ("cliffs", 8.0, 112.0), ("cliffs", -14.0, 132.0),
-                        ("village", 17.0, 106.0), ("ruins", 15.0, 100.0)):
-        a = math.radians(REG[key] + off)
-        x, y = r * math.cos(a), r * math.sin(a)
+    shelter = model("Stone Shelter", lambda: to_mesh(build_shelter(), "Stone Shelter", s_mats))
+    for key, off, r in SHELTERS:
+        x, y, a = at(key, off, r)
         base = max(terrain_h(x + dx, y + dy) for dx in (-3.5, 0.0, 3.5) for dy in (-3.5, 0.0, 3.5))
         place(shelter, "Stone Shelter", colls[key], (x, y, max(base, 0.2)), a + math.pi / 2)
         taken.append((x, y, 7.0))
     c_mats = [M("Clearing Stone", (0.62, 0.60, 0.56)), M("Tower Stone", (0.55, 0.53, 0.50)), M("Brazier Coals", (0.95, 0.40, 0.05), 0.6)]
-    clearing = to_mesh(build_clearing(), "Stone Circle", c_mats)
-    for key, off, r in (("forest", 2.0, 93.0), ("forest", -22.0, 50.0), ("forest", 24.0, 138.0),
-                        ("village", 0.0, 62.0), ("village", -20.0, 128.0), ("ruins", -14.0, 64.0), ("ruins", -2.0, 126.0),
-                        ("swamp", 0.0, 90.0), ("cliffs", 22.0, 50.0)):
-        a = math.radians(REG[key] + off)
-        x, y = r * math.cos(a), r * math.sin(a)
+    clearing = model("Stone Circle", lambda: to_mesh(build_clearing(), "Stone Circle", c_mats))
+    for key, off, r in CIRCLES:
+        x, y, a = at(key, off, r)
         base = max(terrain_h(x + dx, y + dy) for dx in (-8.0, 0.0, 8.0) for dy in (-8.0, 0.0, 8.0))
         place(clearing, "Stone Circle", colls[key], (x, y, max(base, 0.3) + 0.1), 0.0)
         taken.append((x, y, 13.0))
-    house = to_mesh(build_house(), "House", h_mats)
+    houses = variants("House", lambda: [to_mesh(build_house(), "House", h_mats)])
     for x, y, a in scatter(rng, "village", 28.0, 40.0, 144.0, 26, 6.5, taken):
         s = rng.uniform(0.9, 1.25)
-        place(house, "House", c_village, (x, y, terrain_h(x, y) - 0.3), a - math.pi / 2 + rng.uniform(-0.25, 0.25),
+        place(houses[rng.randrange(len(houses))], "House", c_village, (x, y, terrain_h(x, y) - 0.3), a - math.pi / 2 + rng.uniform(-0.25, 0.25),
               (s, s, s * rng.uniform(0.9, 1.3)))
 
     bark = M("Tree Bark", (0.20, 0.12, 0.07), 0.9)
@@ -711,10 +737,10 @@ def main():
     leaf_mats = [M("Leaves Green", (0.13, 0.42, 0.10)), M("Leaves Light Green", (0.24, 0.52, 0.12)),
                  M("Leaves Deep Green", (0.08, 0.31, 0.11)), M("Leaves Olive", (0.30, 0.46, 0.10))]
     needles = [M("Pine Needles", (0.04, 0.22, 0.11)), M("Pine Needles Blue", (0.06, 0.26, 0.19))]
-    tree_meshes = []
-    for i in range(4):
+    tree_meshes = [("Tree", m) for m in lib.get("Tree", [])] + [("Pine", m) for m in lib.get("Pine", [])]
+    for i in range(0 if tree_meshes else 4):
         tree_meshes.append(("Tree", to_mesh(build_broadleaf(rng, rng.uniform(1.4, 1.8)), "Map Tree", [bark, leaf_mats[i]])))
-    for i in range(3):
+    for i in range(3 if not lib.get("Pine") else 0):
         tree_meshes.append(("Pine", to_mesh(build_pine(rng, rng.uniform(9.0, 13.0)), "Map Pine", [pine_bark, needles[i % 2]])))
     n_trees = 0
     for x, y, a in scatter(rng, "forest", 31.0, 37.0, 147.0, 150, 2.5, taken):
@@ -723,40 +749,42 @@ def main():
         n_trees += 1
 
     w_mats = [M("Swamp Wood", (0.33, 0.24, 0.15)), M("Swamp Post", (0.20, 0.15, 0.10))]
-    walk = to_mesh(build_boardwalk(), "Boardwalk", w_mats)
+    walks = variants("Boardwalk", lambda: [to_mesh(build_boardwalk(), "Boardwalk", w_mats)])
     for x, y, a in scatter(rng, "swamp", 26.0, 46.0, 138.0, 11, 9.0, taken):
-        place(walk, "Boardwalk", c_swamp, (x, y, 0.0), a - math.pi / 2 + rng.uniform(-0.5, 0.5))
-    bm = bmesh.new()
-    disc(bm, 1.0, 0.0, 0, 10)
-    lily = to_mesh(bm, "Lily Pad", [M("Lily Pad", (0.25, 0.60, 0.20))])
+        place(rng.choice(walks), "Boardwalk", c_swamp, (x, y, 0.0), a - math.pi / 2 + rng.uniform(-0.5, 0.5))
+    lilies = lib.get("Lily Pad")
+    if not lilies:
+        bm = bmesh.new()
+        disc(bm, 1.0, 0.0, 0, 10)
+        lilies = [to_mesh(bm, "Lily Pad", [M("Lily Pad", (0.25, 0.60, 0.20))])]
     for x, y, a in scatter(rng, "swamp", 31.0, 36.0, 146.0, 48, 1.6, taken, lambda px, py: terrain_h(px, py) < -0.15):
-        place(lily, "Lily Pad", c_swamp, (x, y, 0.06), rng.uniform(0.0, TWO_PI), rng.uniform(0.8, 1.9))
+        place(rng.choice(lilies), "Lily Pad", c_swamp, (x, y, 0.06), rng.uniform(0.0, TWO_PI), rng.uniform(0.8, 1.9))
     dead_bark = M("Dead Wood", (0.30, 0.27, 0.24), 0.9)
-    dead = [to_mesh(build_broadleaf(rng, 1.5, leaves=False, max_depth=2), "Dead Tree", [dead_bark]) for i in range(2)]
+    dead = lib.get("Dead Tree") or [to_mesh(build_broadleaf(rng, 1.5, leaves=False, max_depth=2), "Dead Tree", [dead_bark]) for i in range(2)]
     for x, y, a in scatter(rng, "swamp", 30.0, 38.0, 146.0, 18, 3.0, taken):
         place(rng.choice(dead), "Dead Tree", c_swamp, (x, y, terrain_h(x, y) - 0.2), rng.uniform(0.0, TWO_PI), rng.uniform(0.9, 1.4))
 
     r_mats = [M("Ruin Stone", (0.52, 0.50, 0.46)), M("Ruin Stone Dark", (0.36, 0.35, 0.33))]
-    tunnel = to_mesh(build_tunnel(), "Ruin Tunnel", r_mats)
-    arch = to_mesh(build_arch(), "Ruin Arch", r_mats)
-    wall = to_mesh(build_wall(), "Ruin Wall", r_mats)
-    pillars = [to_mesh(build_pillar(h), "Ruin Pillar", r_mats) for h in (6.0, 4.0, 2.2)]
+    tunnels = variants("Ruin Tunnel", lambda: [to_mesh(build_tunnel(), "Ruin Tunnel", r_mats)])
+    arches = variants("Ruin Arch", lambda: [to_mesh(build_arch(), "Ruin Arch", r_mats)])
+    walls = variants("Ruin Wall", lambda: [to_mesh(build_wall(), "Ruin Wall", r_mats)])
+    pillars = lib.get("Ruin Pillar") or [to_mesh(build_pillar(h), "Ruin Pillar", r_mats) for h in (6.0, 4.0, 2.2)]
     for x, y, a in scatter(rng, "ruins", 24.0, 46.0, 138.0, 7, 10.0, taken):
-        place(tunnel, "Ruin Tunnel", c_ruins, (x, y, terrain_h(x, y) - 0.7), rng.uniform(0.0, TWO_PI))
+        place(rng.choice(tunnels), "Ruin Tunnel", c_ruins, (x, y, terrain_h(x, y) - 0.7), rng.uniform(0.0, TWO_PI))
     for x, y, a in scatter(rng, "ruins", 28.0, 38.0, 144.0, 8, 5.0, taken):
-        place(arch, "Ruin Arch", c_ruins, (x, y, terrain_h(x, y) - 0.4), rng.uniform(0.0, TWO_PI))
+        place(rng.choice(arches), "Ruin Arch", c_ruins, (x, y, terrain_h(x, y) - 0.4), rng.uniform(0.0, TWO_PI))
     for x, y, a in scatter(rng, "ruins", 29.0, 38.0, 146.0, 15, 5.5, taken):
-        place(wall, "Ruin Wall", c_ruins, (x, y, terrain_h(x, y) - 0.5), rng.uniform(0.0, TWO_PI))
+        place(rng.choice(walls), "Ruin Wall", c_ruins, (x, y, terrain_h(x, y) - 0.5), rng.uniform(0.0, TWO_PI))
     for x, y, a in scatter(rng, "ruins", 30.0, 36.0, 146.0, 24, 2.0, taken):
         place(rng.choice(pillars), "Ruin Pillar", c_ruins, (x, y, terrain_h(x, y) - 0.3), rng.uniform(0.0, TWO_PI))
 
     rock = M("Boulder", (0.42, 0.41, 0.40))
-    boulders = [to_mesh(build_boulder(rng), "Boulder", [rock]) for i in range(3)]
+    boulders = lib.get("Boulder") or [to_mesh(build_boulder(rng), "Boulder", [rock]) for i in range(3)]
     for x, y, a in scatter(rng, "cliffs", 31.0, 36.0, 152.0, 40, 3.0, taken):
         s = rng.uniform(1.2, 3.6)
         place(rng.choice(boulders), "Boulder", c_cliffs, (x, y, terrain_h(x, y) - 0.25 * s), rng.uniform(0.0, TWO_PI), s)
     for x, y, a in scatter(rng, "cliffs", 27.0, 99.0, 145.0, 12, 4.0, taken):
-        nm, me = tree_meshes[4 + rng.randrange(3)]
+        me = rng.choice([m for n, m in tree_meshes if n == "Pine"])
         place(me, "Pine", c_cliffs, (x, y, terrain_h(x, y) - 0.15), rng.uniform(0.0, TWO_PI), rng.uniform(0.7, 0.95))
 
     rot = Euler((math.radians(62.0), 0.0, math.radians(28.0))).to_quaternion()

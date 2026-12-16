@@ -125,6 +125,9 @@ namespace PotionGiant.EditorTools
                     Debug.LogError("[PG] Scene part " + part.GetType().Name + " failed for " + kind + ": " + e);
                 }
             }
+            // A part may have imported assets after the manager was wired, which drops its loaded copy of the database.
+            var manager = ctx.systems.GetComponentInChildren<GameManager>(true);
+            if (manager != null) manager.database = ctx.database;
             EditorUtility.SetDirty(ctx.database);
             EditorSceneManager.MarkSceneDirty(scene);
             bool saved = EditorSceneManager.SaveScene(scene, path);
