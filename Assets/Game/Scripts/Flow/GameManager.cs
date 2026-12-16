@@ -7,6 +7,8 @@ namespace PotionGiant
     /// <summary>
     /// The run loop: Idle -> Countdown -> Wave -> Calm -> Wave ... -> Dead / Banked. Owns the potion throws from the tell
     /// to the end of their disasters, the cash-out prompt, pause, restart-in-place and the way back to the menu.
+    /// WaveScheduler says when a potion is due and ThrowPlanner where it lands (at the player) and whether it is fair;
+    /// this class feeds them the situation and carries the throws out. Every fifth wave is a rage wave with double coins.
     /// Everything else hears about it through GameEvents and reads it through G.Flow.
     /// </summary>
     [DefaultExecutionOrder(-100)]
@@ -19,13 +21,14 @@ namespace PotionGiant
         [Tooltip("Pooled bottles under Systems/Pools.")] public PotionProjectile[] projectiles = new PotionProjectile[0];
         [Tooltip("Pooled landing rings under Systems/Pools; rings[i] goes with projectiles[i].")] public LandingRing[] rings = new LandingRing[0];
 
+        [Tooltip("Short slow motion on close calls; on the same object.")] public TimePunch timePunch;
+
         [Header("Tuning")]
-        [Tooltip("Radius on the ring road where the player spawns (village side, facing the giant).")] public float spawnRadius = 26.5f;
-        [Tooltip("Seconds between a wave starting and its first tell.")] public float firstThrowDelay = 0.75f;
-        [Tooltip("Chance that a potion targets the region the player is standing in.")] [Range(0f, 1f)] public float playerRegionChance = 0.6f;
-        [Tooltip("In the player's own region the potion lands within this many metres of them.")] public float playerTargetRadius = 25f;
-        [Tooltip("Random targets elsewhere land between these radii from the island centre.")] public float targetMinRadius = 45f;
+        [Tooltip("Where a run starts: metres from the island centre, in the village, facing the giant. Far enough out to see all of him.")] public float spawnRadius = RegionMap.SpawnRadius;
+        [Tooltip("Debug throws into the player's own region land within this many metres of them.")] public float playerTargetRadius = 25f;
+        [Tooltip("Debug throws elsewhere land between these radii from the island centre.")] public float targetMinRadius = 45f;
         public float targetMaxRadius = 135f;
+        [Tooltip("While the bottle is held up its landing point follows the player this often (seconds).")] public float reaimInterval = 0.1f;
         [Tooltip("If a potion's disaster object is missing, the throw counts as over after this many seconds.")] public float missingDisasterSeconds = 5f;
 
         enum Stage { Tell, Flight, Active }
@@ -37,6 +40,11 @@ namespace PotionGiant
             public float timer;                 // tell: time left; flight: time left; active: watchdog
             public PotionProjectile projectile; // null when the pool was empty (timer-only flight)
             public bool finished;               // its disaster ended (set from the DisasterEnded handler)
+            public float flown;                 // active: seconds since it landed
+            public bool follows;                // scheduled throws are re-aimed at the player until the bottle leaves the hand
+            public float reaim;
+            public ThrowRole role;
+            public float bearingOffset, distance01;
         }
 
         // Fallback bottle pose when no giant is wired up (matches the imported model).
@@ -49,12 +57,12 @@ namespace PotionGiant
         System.Random rng;
 
         // current wave
-        readonly PotionType[] waveTypes = new PotionType[WaveMath.MaxPotionsPerWave];
-        int waveCount, waveThrown;
-        float nextThrowTimer;
-        readonly bool[] regionUsed = new bool[RegionMap.RegionCount];
+        readonly WaveScheduler scheduler = new WaveScheduler();
+        readonly ThrowSituation situation = new ThrowSituation();
         readonly bool[] unlocked = new bool[PotionCatalog.Count];
         readonly bool[] lastWaveTypes = new bool[PotionCatalog.Count];
+        bool rageActive;
+        int rageWave;
 
         readonly List<ThrowState> states = new List<ThrowState>(8);
         readonly List<PotionThrow> activeThrows = new List<PotionThrow>(8);
@@ -82,6 +90,10 @@ namespace PotionGiant
         public bool CashOutOpen { get { return cashOutOpen; } }
         /// <summary>Seconds the cash-out prompt has left, 0 when it is closed.</summary>
         public float CashOutTimeLeft { get { return cashOutOpen ? Mathf.Max(0f, cashOutTimer) : 0f; } }
+        /// <summary>True during a rage wave (double coins).</summary>
+        public bool RageActive { get { return rageActive; } }
+        /// <summary>True from wave WaveMath.SuddenDeathWave on.</summary>
+        public bool SuddenDeath { get { return RunActive && WaveMath.IsSuddenDeath(wave); } }
 
         // ------------------------------------------------ lifecycle ------------------------------------------------
 
@@ -91,6 +103,7 @@ namespace PotionGiant
             if (database != null) GameDatabase.Active = database;
             rng = new System.Random(System.Environment.TickCount);
             landedCallback = OnProjectileLanded;
+            if (timePunch == null) timePunch = GetComponent<TimePunch>();
             for (int i = 0; i < 8; i++) freeStates.Push(new ThrowState());
             // Pooled objects are inactive, so their Awake has not run: set them up now, not on the first throw.
             if (projectiles != null)
@@ -168,7 +181,8 @@ namespace PotionGiant
             bool promptWasOpen = cashOutOpen;
             cashOutOpen = false;
             paused = false;
-            Time.timeScale = 1f;
+            RestoreTime();
+            EndRage();
             ClearThrows();
             Hazards.Reset();
             UiState.Clear();
@@ -180,8 +194,7 @@ namespace PotionGiant
             potionsSurvived = 0;
             runTime = 0f;
             nextThrowId = 0;
-            waveCount = 0;
-            waveThrown = 0;
+            CollectRefuges();
             for (int i = 0; i < lastWaveTypes.Length; i++) lastWaveTypes[i] = false;
             phase = RunPhase.Countdown;
             phaseTimer = WaveMath.CountdownDuration;
@@ -209,7 +222,7 @@ namespace PotionGiant
             cashOutOpen = false;
             CancelTells();
             paused = false;
-            Time.timeScale = 1f;
+            RestoreTime();
             phase = RunPhase.Banked;
             phaseTimer = 0f;
             RunSummary summary = Finish(false, true, default(DamageInfo));
@@ -224,7 +237,8 @@ namespace PotionGiant
             runSerial++;
             autoStartPending = false;
             paused = false;
-            Time.timeScale = 1f;
+            RestoreTime();
+            EndRage();
             UiState.Clear();
             if (RunActive) Finish(false, false, default(DamageInfo));   // coins lost
             cashOutOpen = false;
@@ -248,13 +262,14 @@ namespace PotionGiant
             if (value && !RunActive) return;
             if (paused == value) return;
             paused = value;
+            if (timePunch != null) timePunch.Forget();
             Time.timeScale = paused ? 0f : 1f;
         }
 
         public void DebugThrow(PotionType type, Region region)
         {
             if (!RunActive) return;
-            BeginThrow(type, region, false);
+            BeginThrow(type, region);
         }
 
         // ------------------------------------------------ phases ------------------------------------------------
@@ -263,54 +278,93 @@ namespace PotionGiant
         {
             wave = n;
             for (int i = 0; i < PotionCatalog.Count; i++) unlocked[i] = G.Progress.IsUnlocked((PotionType)i);
-            var waveRng = new System.Random(WaveMath.WaveSeed(runSeed, n));
-            waveCount = WaveMath.PickPotions(waveRng, unlocked, lastWaveTypes, WaveMath.PotionsInWave(n), waveTypes);
-            for (int i = 0; i < lastWaveTypes.Length; i++) lastWaveTypes[i] = false;
-            for (int i = 0; i < waveCount; i++) lastWaveTypes[(int)waveTypes[i]] = true;
-            for (int i = 0; i < regionUsed.Length; i++) regionUsed[i] = false;
-            waveThrown = 0;
-            nextThrowTimer = firstThrowDelay;
+            scheduler.Begin(n, runSeed, unlocked, lastWaveTypes);
             phaseTimer = 0f;
             phase = RunPhase.Wave;
+            int serial = runSerial;
             GameEvents.RaisePhaseChanged(RunPhase.Wave);
+            if (serial != runSerial) return;
             GameEvents.RaiseWaveStarted(n);
+            if (serial != runSerial) return;
+            if (n == WaveMath.SuddenDeathWave) GameEvents.RaiseSuddenDeathStarted(n);
+            if (WaveMath.IsRage(n))
+            {
+                rageActive = true;
+                rageWave = n;
+                GameEvents.RaiseRageStarted(n);
+            }
+        }
+
+        void EndRage()
+        {
+            if (!rageActive) return;
+            rageActive = false;
+            GameEvents.RaiseRageEnded(rageWave);
         }
 
         void TickWave(float dt)
         {
-            if (waveThrown < waveCount)
+            if (!scheduler.Done)
             {
-                nextThrowTimer -= dt;
-                if (nextThrowTimer <= 0f)
-                {
-                    PotionType type = waveTypes[waveThrown];
-                    waveThrown++;
-                    nextThrowTimer += WaveMath.PotionGap;
-                    BeginThrow(type, PickRegion(), true);
-                }
+                if (states.Count == 0) scheduler.Hurry(0.5f);   // nothing is happening: do not keep anybody waiting
+                BuildSituation();
+                ThrowPlan plan;
+                if (scheduler.Tick(dt, situation, out plan)) BeginPlanned(plan);
                 return;
             }
             if (states.Count > 0) return;   // potions still in the air or disasters still running
 
+            for (int i = 0; i < lastWaveTypes.Length; i++) lastWaveTypes[i] = scheduler.WasUsed((PotionType)i);
             int serial = runSerial;
+            int before = G.Progress.UnbankedCoins;
             GameEvents.RaiseWaveSurvived(wave);
+            if (serial != runSerial || phase != RunPhase.Wave) return;
+            PayRageDouble(before);
+            EndRage();
             if (serial != runSerial || phase != RunPhase.Wave) return;
             BeginCalm();
         }
+
+        // ------------------------------------------------ extra coins ------------------------------------------------
+
+        /// <summary>Rage waves pay double: whatever the pot has just gained is paid a second time.</summary>
+        void PayRageDouble(int coinsBefore)
+        {
+            if (!rageActive) return;
+            AddBonusCoins((G.Progress.UnbankedCoins - coinsBefore) * (WaveMath.RageCoinMultiplier - 1));
+        }
+
+        /// <summary>Puts extra coins into the unbanked pot (rage waves, close calls). Returns what was really added.</summary>
+        public int AddBonusCoins(int coins)
+        {
+            if (coins <= 0 || !RunActive) return 0;
+            var progression = G.Progress as Progression;
+            if (progression == null || progression.ledger == null || !progression.ledger.active) return 0;
+            progression.ledger.unbanked += coins;
+            GameEvents.RaiseCoinsAwarded(coins);
+            return coins;
+        }
+
+        /// <summary>A lethal hit missed the player by under two metres: coins, a toast, a blink of slow motion.</summary>
+        public void CloseCall(DamageKind kind, float metres)
+        {
+            if (phase != RunPhase.Wave || !G.Player.IsAlive) return;
+            int coins = AddBonusCoins(WaveMath.CloseCallBonus(wave));
+            if (timePunch != null) timePunch.Punch();
+            G.Audio.Play(Sfx.CloseCall);
+            GameEvents.RaiseNearMiss(kind, metres, coins);
+            GameEvents.RaiseToast(coins > 0 ? "CLOSE CALL  +" + coins : "CLOSE CALL");
+        }
+
+        // ------------------------------------------------ phases, continued ------------------------------------------------
 
         void BeginCalm()
         {
             // Read the pot after WaveSurvived so objective bonuses are part of the offer.
             int coins = G.Progress.UnbankedCoins;
-            float calm = WaveMath.CalmDuration(wave);
             cashOutOpen = coins > 0;
-            if (cashOutOpen)
-            {
-                cashOutTimer = WaveMath.CashOutPromptSeconds;
-                // Late waves have a 4 s calm; the decision to bank always gets its full 5 s.
-                calm = Mathf.Max(calm, WaveMath.CashOutPromptSeconds);
-            }
-            phaseTimer = calm;
+            if (cashOutOpen) cashOutTimer = WaveMath.CashOutPromptSeconds;
+            phaseTimer = WaveMath.CalmDuration(wave, cashOutOpen);
             phase = RunPhase.Calm;
             GameEvents.RaisePhaseChanged(RunPhase.Calm);
             if (cashOutOpen && phase == RunPhase.Calm) GameEvents.RaiseCashOutOffered(coins, WaveMath.CashOutPromptSeconds);
@@ -348,14 +402,22 @@ namespace PotionGiant
             cashOutOpen = false;
             CancelTells();
             paused = false;
-            Time.timeScale = 1f;
+            RestoreTime();
             phase = RunPhase.Dead;
             phaseTimer = 0f;
             RunSummary summary = Finish(true, false, info);
             G.Player.SetControl(false);
             GameEvents.RaisePhaseChanged(RunPhase.Dead);
             if (promptWasOpen) GameEvents.RaiseCashOutClosed(false);
+            EndRage();
             GameEvents.RaiseRunEnded(summary);
+        }
+
+        /// <summary>Normal speed again, whatever slowed or stopped it.</summary>
+        void RestoreTime()
+        {
+            if (timePunch != null) timePunch.Forget();
+            Time.timeScale = 1f;
         }
 
         RunSummary Finish(bool died, bool banked, DamageInfo killer)
@@ -382,10 +444,28 @@ namespace PotionGiant
 
         // ------------------------------------------------ throws ------------------------------------------------
 
-        void BeginThrow(PotionType type, Region region, bool scheduled)
+        /// <summary>A throw the scheduler planned: at the player, with the tell fairness asks for.</summary>
+        void BeginPlanned(ThrowPlan plan)
+        {
+            ThrowState s = StartTell(plan.type, plan.region, plan.target, plan.tell);
+            s.follows = true;
+            s.role = plan.role;
+            s.bearingOffset = plan.bearingOffset;
+            s.distance01 = plan.distance01;
+            s.reaim = reaimInterval;
+            GameEvents.RaisePotionTell(s.t);
+        }
+
+        /// <summary>A throw somebody asked for by name (DebugThrow). It keeps its landing point from the tell on.</summary>
+        void BeginThrow(PotionType type, Region region)
+        {
+            ThrowState s = StartTell(type, region, TargetPoint(region), WaveMath.TellDuration(wave));
+            GameEvents.RaisePotionTell(s.t);
+        }
+
+        ThrowState StartTell(PotionType type, Region region, Vector3 target, float tell)
         {
             int w = Mathf.Max(1, wave);
-            Vector3 target = TargetPoint(region);
             var t = new PotionThrow
             {
                 id = ++nextThrowId,
@@ -394,11 +474,10 @@ namespace PotionGiant
                 target = target,
                 wave = w,
                 intensity = WaveMath.Intensity(w),
-                tellDuration = WaveMath.TellDuration(w),
+                tellDuration = tell,
                 flightDuration = WaveMath.FlightDuration,
             };
             t.colourHidden = ColourHidden(target);
-            if (scheduled) regionUsed[(int)region] = true;
 
             ThrowState s = freeStates.Count > 0 ? freeStates.Pop() : new ThrowState();
             s.t = t;
@@ -406,9 +485,77 @@ namespace PotionGiant
             s.timer = t.tellDuration;
             s.projectile = null;
             s.finished = false;
+            s.follows = false;
+            s.flown = 0f;
             states.Add(s);
             activeThrows.Add(t);
-            GameEvents.RaisePotionTell(t);
+            return s;
+        }
+
+        // ------------------------------------------------ what the planner looks at ------------------------------------------------
+
+        void CollectRefuges()
+        {
+            List<Refuge> all = Refuge.All;
+            if (situation.refuges.Length < all.Count) situation.refuges = new RefugeSpot[all.Count];
+            int n = 0;
+            for (int i = 0; i < all.Count; i++)
+                if (all[i] != null) situation.refuges[n++] = new RefugeSpot(all[i].kind, all[i].standPoint);
+            situation.refugeCount = n;
+        }
+
+        void BuildSituation()
+        {
+            IPlayer player = G.Player;
+            WeatherModifiers mods = G.Weather.Mods;
+            if (situation.refugeCount == 0 && Refuge.All.Count > 0) CollectRefuges();
+            situation.player = player.Position;
+            situation.velocity = player.Velocity;
+            situation.yawDeg = player.YawDeg;
+            situation.intensity = WaveMath.Intensity(wave);
+            situation.coldFillMul = mods.coldFillMul;
+            situation.floodRiseMul = mods.floodRiseSpeedMul;
+            situation.combos = ComboRules.Enabled;
+            situation.telling = false;
+            int n = 0;
+            for (int i = 0; i < states.Count && n < situation.threats.Length; i++)
+            {
+                ThrowState s = states[i];
+                PotionThrow t = s.t;
+                var threat = new PotionThreat { type = t.type, target = t.target };
+                float duration = ThrowPlanner.Duration(t.type);
+                switch (s.stage)
+                {
+                    case Stage.Tell:
+                        situation.telling = true;
+                        threat.landsIn = Mathf.Max(0f, s.timer) + t.flightDuration;
+                        threat.endsIn = threat.landsIn + duration;
+                        break;
+                    case Stage.Flight:
+                        threat.landsIn = Mathf.Max(0f, s.timer);
+                        threat.endsIn = threat.landsIn + duration;
+                        break;
+                    default:
+                        threat.landsIn = -s.flown;
+                        threat.endsIn = t.disaster != null && t.disaster.Running && ReferenceEquals(t.disaster.Throw, t)
+                            ? t.disaster.Remaining : Mathf.Max(0f, s.timer);
+                        break;
+                }
+                situation.threats[n++] = threat;
+            }
+            situation.threatCount = n;
+        }
+
+        /// <summary>Until the bottle leaves the hand its landing point follows the player (and with it the region).</summary>
+        void Reaim(ThrowState s)
+        {
+            if (!s.follows || !G.Player.Exists || !G.Player.IsAlive) return;
+            situation.player = G.Player.Position;
+            situation.velocity = G.Player.Velocity;
+            situation.yawDeg = G.Player.YawDeg;
+            Vector3 p = ThrowPlanner.LandingPoint(situation, s.role, s.bearingOffset, s.distance01);
+            s.t.target = p;
+            s.t.region = RegionMap.RegionAt(p);
         }
 
         /// <summary>Fog: the bottle's colour cannot be read when the player is too far from where it is held up.</summary>
@@ -420,31 +567,9 @@ namespace PotionGiant
             return (G.Player.EyePosition - heldAt).sqrMagnitude > range * range;
         }
 
-        /// <summary>60% the player's region, else another one; never a region this wave has already hit.</summary>
-        Region PickRegion()
-        {
-            Vector3 pp = G.Player.Position;
-            int playerRegion = (int)RegionMap.RegionAt(pp.x, pp.z);
-            if (!regionUsed[playerRegion] && rng.NextDouble() < playerRegionChance) return (Region)playerRegion;
-
-            int n = 0;
-            for (int r = 0; r < regionUsed.Length; r++) if (!regionUsed[r] && r != playerRegion) n++;
-            if (n > 0)
-            {
-                int k = rng.Next(n);
-                for (int r = 0; r < regionUsed.Length; r++)
-                {
-                    if (regionUsed[r] || r == playerRegion) continue;
-                    if (k-- == 0) return (Region)r;
-                }
-            }
-            if (!regionUsed[playerRegion]) return (Region)playerRegion;
-            return (Region)rng.Next(RegionMap.RegionCount);
-        }
-
         /// <summary>
-        /// Where in the region the potion lands. In the player's own region it lands within playerTargetRadius of them,
-        /// so standing still is never safe; elsewhere it is a random point of the wedge.
+        /// Landing point of a debug throw: within playerTargetRadius of the player in their own region, elsewhere a
+        /// random point of the wedge. Scheduled throws are aimed by ThrowPlanner.LandingPoint.
         /// </summary>
         Vector3 TargetPoint(Region region)
         {
@@ -475,6 +600,12 @@ namespace PotionGiant
                 {
                     case Stage.Tell:
                         s.timer -= dt;
+                        s.reaim -= dt;
+                        if (s.follows && (s.reaim <= 0f || s.timer <= 0f))
+                        {
+                            s.reaim = reaimInterval;
+                            Reaim(s);
+                        }
                         if (s.timer <= 0f) Launch(s);
                         break;
 
@@ -485,6 +616,7 @@ namespace PotionGiant
                         break;
 
                     case Stage.Active:
+                        s.flown += dt;
                         if (!s.finished)
                         {
                             s.timer -= dt;
@@ -498,7 +630,9 @@ namespace PotionGiant
                             if (RunActive && G.Player.IsAlive)
                             {
                                 potionsSurvived++;
+                                int before = G.Progress.UnbankedCoins;
                                 GameEvents.RaisePotionSurvived(t);
+                                if (serial == runSerial) PayRageDouble(before);
                             }
                         }
                         break;
@@ -544,6 +678,7 @@ namespace PotionGiant
         {
             PotionThrow t = s.t;
             s.stage = Stage.Active;
+            s.flown = 0f;
             s.projectile = null;
             s.finished = false;
             t.landed = true;

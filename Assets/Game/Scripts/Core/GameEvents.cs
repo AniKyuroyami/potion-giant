@@ -45,6 +45,13 @@ namespace PotionGiant
         public static event Action<string, float> Subtitle;       // giant taunts: text, seconds
         public static event Action<string> Toast;                 // short HUD message
 
+        // ---- intensity (raised by GameManager, NearMissDetector and GiantController) ----
+        public static event Action<int> RageStarted;              // every fifth wave: the giant roars, more potions, double coins
+        public static event Action<int> RageEnded;                // that wave is over (survived, died or the run was reset)
+        public static event Action<int> SuddenDeathStarted;       // first wave at or above WaveMath.SuddenDeathWave
+        public static event Action<DamageKind, float, int> NearMiss;   // what missed the player, by how many metres, bonus coins paid (may be 0)
+        public static event Action<UnityEngine.Vector3, float> GiantStomp;  // where his foot landed, strength 0..1
+
         public static void RaisePhaseChanged(RunPhase p) { var h = PhaseChanged; if (h != null) h(p); }
         public static void RaiseRunStarted() { var h = RunStarted; if (h != null) h(); }
         public static void RaiseRunReset() { var h = RunReset; if (h != null) h(); }
@@ -70,5 +77,10 @@ namespace PotionGiant
         public static void RaiseSettingsChanged() { var h = SettingsChanged; if (h != null) h(); }
         public static void RaiseSubtitle(string text, float seconds) { var h = Subtitle; if (h != null) h(text, seconds); }
         public static void RaiseToast(string text) { var h = Toast; if (h != null) h(text); }
+        public static void RaiseRageStarted(int wave) { var h = RageStarted; if (h != null) h(wave); }
+        public static void RaiseRageEnded(int wave) { var h = RageEnded; if (h != null) h(wave); }
+        public static void RaiseSuddenDeathStarted(int wave) { var h = SuddenDeathStarted; if (h != null) h(wave); }
+        public static void RaiseNearMiss(DamageKind kind, float metres, int bonusCoins) { var h = NearMiss; if (h != null) h(kind, metres, bonusCoins); }
+        public static void RaiseGiantStomp(UnityEngine.Vector3 point, float strength) { var h = GiantStomp; if (h != null) h(point, strength); }
     }
 }

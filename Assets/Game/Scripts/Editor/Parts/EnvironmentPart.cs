@@ -132,6 +132,14 @@ namespace PotionGiant.EditorTools
                 switch (kind)
                 {
                     case MapObjectKind.Terrain:
+                        // One painted ground material for the whole island, blended by the splat maps.
+                        Material ground = ArtLibrary.TerrainMaterial();
+                        if (ground != null && renderer != null)
+                        {
+                            Material[] slots = renderer.sharedMaterials;
+                            for (int i = 0; i < slots.Length; i++) slots[i] = ground;
+                            renderer.sharedMaterials = slots;
+                        }
                         break;
 
                     case MapObjectKind.Sea:
@@ -140,6 +148,7 @@ namespace PotionGiant.EditorTools
 
                     case MapObjectKind.PotionPool:
                         renderer.sharedMaterial = SceneContext.Mat("PotionPool", new Color(0.55f, 0.16f, 0.85f, 1f), SceneContext.MatKind.Lit, false, 0.9f, new Color(0.9f, 0.25f, 1.6f));
+                        FxArt.Pool(renderer.sharedMaterial);
                         renderer.shadowCastingMode = ShadowCastingMode.Off;
                         BuildPoolBubbles(go);
                         break;
@@ -332,11 +341,19 @@ namespace PotionGiant.EditorTools
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.45f, 0.15f), 0.6f), new GradientColorKey(new Color(0.5f, 0.1f, 0.05f), 1f) },
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
             col.color = grad;
+            col.enabled = false;        // the flame pictures carry their own colours
+            main.startColor = Color.white;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.4f);
+            main.startSpeed = 0.15f;
+            main.startSize = new ParticleSystem.MinMaxCurve(1.7f, 2.7f);
+            em.rateOverTime = 8f;
             var size = ps.sizeOverLifetime;
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.25f));
             var pr = fire.GetComponent<ParticleSystemRenderer>();
             pr.sharedMaterial = flameMat;
+            size.enabled = false;
+            FxArt.StandingFlame(ps);
             pr.shadowCastingMode = ShadowCastingMode.Off;
             pr.receiveShadows = false;
         }
@@ -395,12 +412,8 @@ namespace PotionGiant.EditorTools
 
         static Material FlameMaterial()
         {
-            Material m = SceneContext.Mat("BrazierFlame", new Color(1f, 0.8f, 0.5f, 1f), SceneContext.MatKind.Particle, true, 0f, default(Color), true);
-            Texture2D tex = SoftDot();
-            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
-            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
-            EditorUtility.SetDirty(m);
-            return m;
+            Material m = SceneContext.Mat("BrazierFlame", Color.white, SceneContext.MatKind.Particle, true);
+            return FxArt.Sheet(m, FxArt.Flame, new Color(1.9f, 1.75f, 1.6f, 1f));
         }
 
         /// <summary>Soft round blob texture shared by glow-type particles (Assets/Game/Textures/fx_soft.png).</summary>
@@ -440,6 +453,9 @@ namespace PotionGiant.EditorTools
             Material water = SceneContext.Mat("Water", new Color(0.10f, 0.42f, 0.62f, 0.80f), SceneContext.MatKind.Lit, true, 0.92f, default(Color), false, true);
             Material ice = SceneContext.Mat("WaterIce", new Color(0.80f, 0.92f, 0.98f, 0.94f), SceneContext.MatKind.Lit, true, 0.75f, new Color(0.05f, 0.08f, 0.1f), false, true);
             Material acid = SceneContext.Mat("WaterAcid", new Color(0.36f, 0.72f, 0.16f, 0.84f), SceneContext.MatKind.Lit, true, 0.85f, new Color(0.08f, 0.22f, 0.02f), false, true);
+            FxArt.Water(water, "WATER", null);
+            FxArt.Water(ice, "ICE", "water_ice");
+            FxArt.Water(acid, "ACID", "water_bubbles");
             renderer.sharedMaterial = water;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
 
@@ -520,24 +536,7 @@ namespace PotionGiant.EditorTools
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             }
 
-            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { SceneContext.MapMaterialsDir }))
-            {
-                var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
-                if (m == null) continue;
-                m.enableInstancing = true;
-                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", m.name.Contains("Potion") ? 0.8f : 0.08f);
-                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
-                if (m.HasProperty("_SpecularHighlights")) m.SetFloat("_SpecularHighlights", m.name.Contains("Potion") ? 1f : 0f);
-                if (!m.name.Contains("Potion")) m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-                if (m.name == "Giant Eye")
-                {
-                    // Glowing eyes: readable against the sky from anywhere on the island.
-                    m.EnableKeyword("_EMISSION");
-                    m.SetColor("_EmissionColor", new Color(1.6f, 1.25f, 0.25f));
-                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-                }
-                EditorUtility.SetDirty(m);
-            }
+            ArtLibrary.ApplyAll();      // shaders, painted textures and tiling, chosen by material name
         }
 
         static string Safe(string name)

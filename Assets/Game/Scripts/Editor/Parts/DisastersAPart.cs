@@ -47,6 +47,10 @@ namespace PotionGiant.EditorTools
             steamMat = ParticleMat("FireSteamPuff", new Color(1.35f, 1.37f, 1.4f, 1f), puff, false);
             emberMat = ParticleMat("FireEmber", new Color(2.4f, 1.5f, 0.6f, 1f), dot, true);
             foamMat = ParticleMat("FloodFoamPuff", new Color(1.32f, 1.38f, 1.45f, 1f), puff, false);
+            FxArt.Sheet(flameMat, FxArt.Flame, new Color(1.9f, 1.75f, 1.6f, 1f));
+            FxArt.Sheet(smokeMat, FxArt.Smoke, new Color(1f, 1f, 1f, 0.8f));
+            FxArt.Sheet(steamMat, FxArt.Smoke, new Color(1.1f, 1.12f, 1.15f, 1f));
+            FxArt.Sheet(foamMat, FxArt.Smoke, new Color(1.1f, 1.14f, 1.2f, 1f));
             dropletMat = ParticleMat("FloodDroplet", new Color(0.85f, 0.95f, 1.1f, 1f), dot, false);
         }
 
@@ -116,13 +120,11 @@ namespace PotionGiant.EditorTools
             FlameEmitter emitter = go.AddComponent<FlameEmitter>();
 
             ParticleSystem flames = NewSystem("Flames", go.transform, flameMat, patch ? 48 : 30, true, 1f);
-            Lifetime(flames, 0.7f, 1.15f);
-            StartSize(flames, 1.3f, 2.3f);
-            Rate(flames, patch ? 16f : 14f);
-            Velocity(flames, new Vector3(-0.35f, 1.6f, -0.35f), new Vector3(0.35f, 3.6f, 0.35f));
-            ColorOverLife(flames, FlameGradient());
-            SizeOverLife(flames, new Keyframe(0f, 0.35f), new Keyframe(0.2f, 1f), new Keyframe(1f, 0.15f));
-            Spin(flames, 1.2f);
+            Lifetime(flames, 0.9f, 1.5f);
+            StartSize(flames, 2.6f, 4.4f);
+            Rate(flames, patch ? 16f : 11f);
+            Velocity(flames, new Vector3(-0.1f, 0.2f, -0.1f), new Vector3(0.1f, 0.7f, 0.1f));
+            FxArt.StandingFlame(flames);
 
             ParticleSystem smoke = NewSystem("Smoke", go.transform, smokeMat, patch ? 14 : 10, true, 1f);
             Lifetime(smoke, 2.2f, 3.2f);
@@ -170,8 +172,8 @@ namespace PotionGiant.EditorTools
         ParticleSystem MakeImpactBurst(Transform parent)
         {
             ParticleSystem burst = NewSystem("ImpactBurst", parent, flameMat, 26, false, 1.2f);
-            Lifetime(burst, 0.45f, 0.9f);
-            StartSize(burst, 1.6f, 3.2f);
+            Lifetime(burst, 0.7f, 1.3f);
+            StartSize(burst, 3.0f, 5.5f);
             StartSpeed(burst, 5f, 11f);
             Bursts(burst, new ParticleSystem.Burst(0f, (short)24));
             ParticleSystem.ShapeModule shape = burst.shape;
@@ -180,9 +182,10 @@ namespace PotionGiant.EditorTools
             shape.radius = 1.2f;
             shape.rotation = new Vector3(-90f, 0f, 0f);     // dome up
             Drag(burst, 2.2f);
-            ColorOverLife(burst, FlameGradient());
-            SizeOverLife(burst, new Keyframe(0f, 0.5f), new Keyframe(0.25f, 1f), new Keyframe(1f, 0.1f));
-            Spin(burst, 1.5f);
+            Spin(burst, 0.6f);
+            ParticleSystemRenderer burstLook = burst.GetComponent<ParticleSystemRenderer>();
+            burstLook.sharedMaterial = FxArt.Sheet(ParticleMat("FireBurst", Color.white, null, false), FxArt.Fireball, new Color(1.8f, 1.6f, 1.45f, 1f));
+            FxArt.Flipbook(burst, 0.05f, 0.95f);
 
             ParticleSystem smoke = NewSystem("ImpactSmoke", burst.transform, smokeMat, 12, false, 1.2f);
             Lifetime(smoke, 1.6f, 2.6f);
@@ -301,13 +304,6 @@ namespace PotionGiant.EditorTools
 
         // ------------------------------------------------ gradients ------------------------------------------------
 
-        static Gradient FlameGradient()
-        {
-            return Grad(
-                new[] { CK(1f, 0.96f, 0.60f, 0f), CK(1f, 0.66f, 0.14f, 0.3f), CK(0.96f, 0.28f, 0.05f, 0.7f), CK(0.40f, 0.09f, 0.04f, 1f) },
-                new[] { AK(0f, 0f), AK(1f, 0.1f), AK(0.9f, 0.65f), AK(0f, 1f) });
-        }
-
         static Gradient SmokeGradient()
         {
             return Grad(
@@ -342,7 +338,7 @@ namespace PotionGiant.EditorTools
         // ------------------------------------------------ particle system helpers ------------------------------------------------
 
         /// <summary>A stopped, world-space particle system with no emission and no shape; the callers add what they need.</summary>
-        static ParticleSystem NewSystem(string name, Transform parent, Material material, int maxParticles, bool looping, float duration)
+        ParticleSystem NewSystem(string name, Transform parent, Material material, int maxParticles, bool looping, float duration)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -378,6 +374,7 @@ namespace PotionGiant.EditorTools
             r.reflectionProbeUsage = ReflectionProbeUsage.Off;
             r.minParticleSize = 0f;
             r.maxParticleSize = 2f;
+            if (material == smokeMat || material == steamMat || material == foamMat) FxArt.Flipbook(ps, 0.18f, 0.86f);
             return ps;
         }
 

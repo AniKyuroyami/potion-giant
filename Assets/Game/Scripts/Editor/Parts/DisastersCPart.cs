@@ -271,6 +271,7 @@ namespace PotionGiant.EditorTools
                 m.SetVector("_CameraFadeParams", new Vector4(near, 1f / (far - near), 0f, 0f));
                 m.EnableKeyword("_FADING_ON");
             }
+            FxArt.Sheet(m, FxArt.Smoke, new Color(1.05f, 1.02f, 0.98f, 1f));
             EditorUtility.SetDirty(m);
             return m;
         }
@@ -327,6 +328,7 @@ namespace PotionGiant.EditorTools
             ParticleSystem.RotationOverLifetimeModule rot = ps.rotationOverLifetime;
             rot.enabled = true;
             rot.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.25f);
+            FxArt.Flipbook(ps, 0.18f, 0.86f);
 
             var g = new Gradient();
             g.SetKeys(

@@ -19,11 +19,11 @@ namespace PotionGiant
         public Image frost;
         [Range(0f, 1f)] public float waterAlpha = 0.34f;
         [Range(0f, 1f)] public float acidAlpha = 0.22f;
-        [Range(0f, 1f)] public float frostAlpha = 0.9f;
+        [Range(0f, 1f)] public float frostAlpha = 0.55f;
 
         [Header("Damage")]
         public Image damageVignette;
-        [Range(0f, 1f)] public float damageAlpha = 0.75f;
+        [Range(0f, 1f)] public float damageAlpha = 0.4f;
         [Tooltip("Damage that gives a full-strength flash.")] public float fullFlashDamage = 30f;
 
         [Header("Low health")]

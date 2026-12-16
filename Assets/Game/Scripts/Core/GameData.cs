@@ -2,63 +2,6 @@ using UnityEngine;
 
 namespace PotionGiant
 {
-    /// <summary>One potion: how it looks and what the UI says about it. Assets live in Assets/Game/ScriptableObjects/Potions.</summary>
-    [CreateAssetMenu(menuName = "Potion Giant/Potion Definition", fileName = "Potion")]
-    public class PotionDefinition : ScriptableObject
-    {
-        public PotionType type;
-        public string displayName = "Potion";
-        public string disasterName = "Disaster";
-        public Color color = Color.white;
-        public Sprite icon;
-        [Tooltip("Player level at which this potion starts appearing.")] public int unlockLevel = 1;
-        [TextArea] public string safeHint = "";
-        [TextArea] public string deadlyHint = "";
-        [TextArea] public string deathTip = "";
-    }
-
-    /// <summary>One ambient weather state. Assets live in Assets/Game/ScriptableObjects/Weather.</summary>
-    [CreateAssetMenu(menuName = "Potion Giant/Weather State", fileName = "Weather")]
-    public class WeatherState : ScriptableObject
-    {
-        public WeatherKind kind;
-        public string displayName = "Clear";
-        public Sprite icon;
-        [Tooltip("Player level at which this weather can appear (Storm and Snow unlock late).")] public int unlockLevel = 1;
-        [Header("Look")]
-        public Color fogColor = new Color(0.70f, 0.80f, 0.90f);
-        public Color lightColor = Color.white;
-        public float lightIntensity = 1.2f;
-        public Color ambientColor = new Color(0.55f, 0.60f, 0.68f);
-        public Color skyColor = new Color(0.45f, 0.65f, 0.90f);   // camera background / sky tint
-        [Range(0f, 1f)] public float rain;     // particle emission 0..1
-        [Range(0f, 1f)] public float snow;
-        [Header("Rules")]
-        public WeatherModifiers modifiers = WeatherModifiers.Neutral;
-    }
-
-    /// <summary>Lookup table for the data assets. One asset: Assets/Game/ScriptableObjects/GameDatabase.asset.</summary>
-    [CreateAssetMenu(menuName = "Potion Giant/Game Database", fileName = "GameDatabase")]
-    public class GameDatabase : ScriptableObject
-    {
-        public PotionDefinition[] potions = new PotionDefinition[0];   // indexed by (int)PotionType
-        public WeatherState[] weather = new WeatherState[0];           // indexed by (int)WeatherKind
-
-        /// <summary>Set in Awake by whichever scene object holds the reference (GameManager, MenuController).</summary>
-        public static GameDatabase Active;
-
-        public PotionDefinition Potion(PotionType type)
-        {
-            int i = (int)type;
-            return potions != null && i < potions.Length ? potions[i] : null;
-        }
-
-        public WeatherState Weather(WeatherKind kind)
-        {
-            int i = (int)kind;
-            return weather != null && i < weather.Length ? weather[i] : null;
-        }
-    }
 
     /// <summary>Hard defaults for the eight potions. Used to create the PotionDefinition assets and as a fallback when no database is loaded.</summary>
     public static class PotionCatalog

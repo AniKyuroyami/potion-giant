@@ -22,14 +22,26 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _CumulusTex:
+        m_Texture: {fileID: 2800000, guid: 0640c27ad0a16c049ba2dab82f1baee8, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _NoiseTex:
+        m_Texture: {fileID: 2800000, guid: deabf8f807e6c114ab2f21c2a0179af2, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _CloudCover: 0.32
+    - _Darkness: 0
     - _Exponent: 0.75
+    - _Haze: 0
     - _SunSize: 3.2
     m_Colors:
     - _BottomColor: {r: 0.5084, g: 0.6864, b: 0.8742, a: 1}
     - _HorizonColor: {r: 0.62, g: 0.78, b: 0.93, a: 1}
+    - _SkyDrift: {r: 0, g: 0, b: 0, a: 0}
     - _SunColor: {r: 1, g: 0.95, b: 0.8, a: 1}
     - _TopColor: {r: 0.31, g: 0.54599994, b: 0.9672, a: 1}
   m_BuildTextureStacks: []

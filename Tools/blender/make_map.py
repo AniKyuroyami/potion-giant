@@ -561,7 +561,22 @@ def to_mesh(bm, name, mats, recalc=True):
     return me
 
 
+def box_uv(me):
+    """Texture coordinates in metres, projected from the side each face looks at (for models without their own)."""
+    if me.uv_layers or not me.polygons:
+        return
+    uv = me.uv_layers.new(name="UVMap").data
+    co = me.vertices
+    for p in me.polygons:
+        n = p.normal
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        for li in p.loop_indices:
+            v = co[me.loops[li].vertex_index].co
+            uv[li].uv = (v.y, v.z) if ax == 0 else (v.x, v.z) if ax == 1 else (v.x, v.y)
+
+
 def place(me, name, coll, loc, rot_z=0.0, scale=1.0):
+    box_uv(me)
     ob = bpy.data.objects.new(name, me)
     ob.location = loc
     ob.rotation_euler = Euler((0.0, 0.0, rot_z))
@@ -659,6 +674,7 @@ def main():
         if mod is not None:
             for key, val in mod.build(M).items():
                 lib[key] = [tagged(m) for m in (val if isinstance(val, (list, tuple)) else [val])]
+    lib = {k: v for k, v in lib.items() if v}
     info["modules"] = {k: [len(m.polygons) for m in v] for k, v in lib.items()}
     if m_nature is not None:
         m_nature.bake_splats(os.path.join(os.path.dirname(os.path.abspath(SCRIPT_PATH)), "..", "..", "Assets", "Game", "Textures", "Terrain"),
@@ -704,6 +720,7 @@ def main():
     tx, ty = 0.0, 90.0
     place(tower, "Clock Tower", c_village, (tx, ty, terrain_h(tx, ty) - 0.3), 0.0)
     taken.append((tx, ty, 6.0))
+    taken.append((0.0, 44.0, 10.0))      # the player starts here: nothing between them and the giant
     l_mats = [M("Tower Stone", (0.55, 0.53, 0.50)), M("Tower Wood", (0.45, 0.32, 0.18)), M("Tower Flag", (0.95, 0.45, 0.08), 0.5)]
     lookout = model("Lookout Tower", lambda: to_mesh(build_lookout(), "Lookout Tower", l_mats))
     colls = {"village": c_village, "forest": c_forest, "swamp": c_swamp, "ruins": c_ruins, "cliffs": c_cliffs}

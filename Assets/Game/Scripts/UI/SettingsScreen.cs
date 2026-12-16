@@ -19,14 +19,20 @@ namespace PotionGiant
         public Text fovValue;
         public Slider volumeSlider;
         public Text volumeValue;
+        public Slider musicSlider;
+        public Text musicValue;
+        public Slider resolutionSlider;
+        public Text resolutionValue;
 
         [Header("Toggles")]
         public Toggle invertYToggle;
         public Toggle unlockToggle;
+        public Toggle steadyToggle;
 
-        [Header("Quality: Low, Medium, High")]
+        [Header("Quality: Auto, Low, Medium, High, Ultra")]
         public Button[] qualityButtons = new Button[0];
         public Image[] qualityImages = new Image[0];
+        [Tooltip("Which tier is running and why.")] public Text qualityInfo;
         public Color qualityOnColor = new Color(0.46f, 0.20f, 0.66f, 1f);
         public Color qualityOffColor = new Color(0.20f, 0.17f, 0.28f, 0.96f);
 
@@ -43,7 +49,9 @@ namespace PotionGiant
         bool dirty;
         float saveAt;
         bool confirming;
-        int shownSensitivity = -1, shownFov = -1, shownVolume = -1;
+        int shownSensitivity = -1, shownFov = -1, shownVolume = -1, shownMusic = -1, shownResolution = -1;
+        int infoTier = -1, infoChoice = -2, infoPercent = -1;
+        float infoTimer;
 
         protected override void Awake()
         {
@@ -51,12 +59,15 @@ namespace PotionGiant
             if (sensitivitySlider != null) sensitivitySlider.onValueChanged.AddListener(OnSensitivity);
             if (fovSlider != null) fovSlider.onValueChanged.AddListener(OnFov);
             if (volumeSlider != null) volumeSlider.onValueChanged.AddListener(OnVolume);
+            if (musicSlider != null) musicSlider.onValueChanged.AddListener(OnMusic);
+            if (resolutionSlider != null) resolutionSlider.onValueChanged.AddListener(OnResolution);
+            if (steadyToggle != null) steadyToggle.onValueChanged.AddListener(OnSteadyFrameRate);
             if (invertYToggle != null) invertYToggle.onValueChanged.AddListener(OnInvertY);
             if (unlockToggle != null) unlockToggle.onValueChanged.AddListener(OnUnlockEverything);
             for (int i = 0; i < qualityButtons.Length; i++)
             {
                 int index = i;
-                if (qualityButtons[i] != null) qualityButtons[i].onClick.AddListener(() => SetQuality(index));
+                if (qualityButtons[i] != null) qualityButtons[i].onClick.AddListener(() => SetQuality(index + GameSettings.QualityAuto));
             }
             if (resetButton != null) resetButton.onClick.AddListener(AskReset);
             if (confirmYesButton != null) confirmYesButton.onClick.AddListener(ConfirmReset);
@@ -75,6 +86,8 @@ namespace PotionGiant
         void Update()
         {
             if (dirty && Time.unscaledTime >= saveAt) Flush();
+            infoTimer -= Time.unscaledDeltaTime;
+            if (infoTimer <= 0f) { infoTimer = 0.5f; ShowQualityInfo(); }     // Auto may move while the screen is open
         }
 
         public override void Back()
@@ -93,16 +106,23 @@ namespace PotionGiant
         void LoadFromSave()
         {
             GameSettings s = G.Settings;
-            shownSensitivity = shownFov = shownVolume = -1;
+            shownSensitivity = shownFov = shownVolume = shownMusic = shownResolution = -1;
             if (sensitivitySlider != null) sensitivitySlider.SetValueWithoutNotify(s.mouseSensitivity);
             if (fovSlider != null) fovSlider.SetValueWithoutNotify(s.fov);
             if (volumeSlider != null) volumeSlider.SetValueWithoutNotify(s.masterVolume);
+            if (musicSlider != null) musicSlider.SetValueWithoutNotify(s.musicVolume);
+            if (resolutionSlider != null) resolutionSlider.SetValueWithoutNotify(s.resolutionScale);
+            if (steadyToggle != null) steadyToggle.SetIsOnWithoutNotify(s.dynamicResolution);
             if (invertYToggle != null) invertYToggle.SetIsOnWithoutNotify(s.invertY);
             if (unlockToggle != null) unlockToggle.SetIsOnWithoutNotify(s.unlockEverything);
             ShowSensitivity(s.mouseSensitivity);
             ShowFov(s.fov);
-            ShowVolume(s.masterVolume);
-            ShowQuality(s.quality);
+            ShowPercent(volumeValue, ref shownVolume, s.masterVolume);
+            ShowPercent(musicValue, ref shownMusic, s.musicVolume);
+            ShowPercent(resolutionValue, ref shownResolution, s.resolutionScale);
+            ShowQuality(s.qualityChoice);
+            infoTier = -1;
+            ShowQualityInfo();
         }
 
         void ShowSensitivity(float v)
@@ -121,18 +141,32 @@ namespace PotionGiant
             if (fovValue != null) fovValue.text = k.ToString(CultureInfo.InvariantCulture);
         }
 
-        void ShowVolume(float v)
+        static void ShowPercent(Text text, ref int shown, float v)
         {
             int k = Mathf.RoundToInt(v * 100f);
-            if (k == shownVolume) return;
-            shownVolume = k;
-            if (volumeValue != null) volumeValue.text = k.ToString(CultureInfo.InvariantCulture) + "%";
+            if (k == shown) return;
+            shown = k;
+            if (text != null) text.text = k.ToString(CultureInfo.InvariantCulture) + "%";
         }
 
-        void ShowQuality(int quality)
+        void ShowQuality(int choice)
         {
             for (int i = 0; i < qualityImages.Length; i++)
-                if (qualityImages[i] != null) qualityImages[i].color = i == quality ? qualityOnColor : qualityOffColor;
+                if (qualityImages[i] != null) qualityImages[i].color = i + GameSettings.QualityAuto == choice ? qualityOnColor : qualityOffColor;
+        }
+
+        /// <summary>"Auto: High on NVIDIA GeForce RTX 4060, world drawn at 95% resolution"</summary>
+        void ShowQualityInfo()
+        {
+            if (qualityInfo == null) return;
+            int tier = QualityApplier.CurrentTier, choice = G.Settings.qualityChoice, percent = Mathf.RoundToInt(QualityApplier.RenderScale * 100f);
+            if (tier == infoTier && choice == infoChoice && percent == infoPercent) return;
+            infoTier = tier;
+            infoChoice = choice;
+            infoPercent = percent;
+            string text = choice < 0 ? "Auto uses " + QualityApplier.TierName(tier) + " on " + SystemInfo.graphicsDeviceName
+                : "This device would get " + QualityApplier.TierName(QualityApplier.AutoTier) + " on Auto";
+            qualityInfo.text = text + ", drawn at " + percent.ToString(CultureInfo.InvariantCulture) + "% resolution";
         }
 
         // ------------------------------------------------ changes ------------------------------------------------
@@ -157,8 +191,31 @@ namespace PotionGiant
         {
             float r = Mathf.Clamp01(v);
             G.Settings.masterVolume = r;
-            ShowVolume(r);
+            ShowPercent(volumeValue, ref shownVolume, r);
             Changed(false);
+        }
+
+        void OnMusic(float v)
+        {
+            float r = Mathf.Clamp01(v);
+            G.Settings.musicVolume = r;
+            ShowPercent(musicValue, ref shownMusic, r);
+            Changed(false);
+        }
+
+        void OnResolution(float v)
+        {
+            float r = Mathf.Clamp(Mathf.Round(v * 20f) / 20f, 0.5f, 1f);
+            if (Mathf.Approximately(G.Settings.resolutionScale, r)) return;
+            G.Settings.resolutionScale = r;
+            ShowPercent(resolutionValue, ref shownResolution, r);
+            Changed(false);
+        }
+
+        void OnSteadyFrameRate(bool on)
+        {
+            G.Settings.dynamicResolution = on;
+            Changed(true);
         }
 
         void OnInvertY(bool on)
@@ -173,13 +230,15 @@ namespace PotionGiant
             Changed(true);
         }
 
-        void SetQuality(int quality)
+        /// <summary>-1 Auto, 0 Low .. 3 Ultra. Auto starts from what this device was found to handle.</summary>
+        void SetQuality(int choice)
         {
-            quality = Mathf.Clamp(quality, 0, 2);
-            ShowQuality(quality);
-            if (G.Settings.quality == quality) return;
-            G.Settings.quality = quality;
+            choice = Mathf.Clamp(choice, GameSettings.QualityAuto, GameSettings.QualityUltra);
+            ShowQuality(choice);
+            if (G.Settings.qualityChoice == choice) return;
+            G.Settings.qualityChoice = choice;
             Changed(true);
+            ShowQualityInfo();
         }
 
         void Changed(bool saveNow)

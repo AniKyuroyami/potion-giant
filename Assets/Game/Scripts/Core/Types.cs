@@ -26,7 +26,10 @@ namespace PotionGiant
         UiClick, UiHover, Coin, Bank, LevelUp, Hurt, Death, Revive, Countdown, Warning,
         PotionRaise, PotionThrow, PotionSmash, Thunder, StrikeWarn, Collapse, Fissure, BoulderRoll, IceCrack, Splash, Ignite, Steam, Taunt,
         MeteorWhistle, MeteorImpact, TornadoFling,
+        // footsteps (three variants each, the audio service alternates them), landing from a jump, a tired breath
         FootGrass, FootStone, FootWood, FootSand, FootWater, FootSnow, Land, Breath,
+        // the giant, the tension layer
+        GiantRoar, GiantLaugh, GiantStomp, ImpactBoom, Heartbeat, CloseCall,
     }
 
     public enum LoopSfx { Rain, Wind, Fire, Flood, Quake, Blizzard, Acid, Tornado }
@@ -97,7 +100,7 @@ namespace PotionGiant
         public float colourReadRange;        // fog 60 m; float.MaxValue otherwise
         public float windSpeed;              // storm 1.5 m/s (the weather system doubles it on the cliffs)
         public bool pondsFrozen;             // snow
-        public bool strayLightning;          // storm: one telegraphed strike every 20 s
+        public bool strayLightning;          // true: the storm adds its own stray strikes
 
         public static WeatherModifiers Neutral
         {

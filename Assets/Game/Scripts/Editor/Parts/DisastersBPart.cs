@@ -65,6 +65,7 @@ namespace PotionGiant.EditorTools
             // ---- materials (URP only) ----
             // Toon cloud puffs: tinted per system through the particle colour.
             kit.puff = Finish(SceneContext.Mat("DisastersB_ToonPuff", Color.white, SceneContext.MatKind.Particle, transparent: true), toonPuff, -1);
+            FxArt.Sheet(kit.puff, FxArt.Smoke, new Color(1.1f, 1.1f, 1.1f, 1f));
             // Soft additive dot: flash and sparks.
             kit.glow = Finish(SceneContext.Mat("DisastersB_Glow", Color.white, SceneContext.MatKind.Particle, additive: true), glow, FxQueue);
             // Snow streaks: alpha blended so they stay visible against a bright, foggy sky.
@@ -385,6 +386,7 @@ namespace PotionGiant.EditorTools
             ParticleSystem.RotationOverLifetimeModule rot = ps.rotationOverLifetime;
             rot.enabled = true;
             rot.z = Range(-0.25f, 0.25f);
+            FxArt.Flipbook(ps, 0.18f, 0.86f);
             ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
             col.enabled = true;
             col.color = AlphaRamp(inEnd, outStart);

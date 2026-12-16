@@ -68,7 +68,7 @@ namespace PotionGiant
 
         public static WeatherModifiers LerpMods(ref WeatherModifiers a, ref WeatherModifiers b, float t)
         {
-            WeatherModifiers r;
+            var r = new WeatherModifiers();
             r.visibility = a.visibility + (b.visibility - a.visibility) * t;
             r.fireSpreadIntervalMul = a.fireSpreadIntervalMul + (b.fireSpreadIntervalMul - a.fireSpreadIntervalMul) * t;
             r.fireBurnTimeMul = a.fireBurnTimeMul + (b.fireBurnTimeMul - a.fireBurnTimeMul) * t;

@@ -299,7 +299,7 @@ namespace PotionGiant.Dev
             if (FireSources.HarmfulCount > 0) sb.Append(FireSources.HarmfulCount).Append(" harmful FireSources left; ");
             if (G.Flow.Wave != 0) sb.Append("wave ").Append(G.Flow.Wave).Append(" (expected 0 in Countdown); ");
             if (UiState.ModalOpen) sb.Append("a modal screen is still open (UiState.ModalOpen); ");
-            if (!RegionMap.OnRingRoad(G.Player.Position)) sb.Append("player at ").Append(V(G.Player.Position)).Append(", not back on the ring road; ");
+            if (Mathf.Abs(RegionMap.Radius(G.Player.Position) - RegionMap.SpawnRadius) > 3f) sb.Append("player at ").Append(V(G.Player.Position)).Append(", not back at the spawn point; ");
 
             if (report)
             {

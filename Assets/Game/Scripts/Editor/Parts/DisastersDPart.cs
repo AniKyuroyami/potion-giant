@@ -128,6 +128,19 @@ namespace PotionGiant.EditorTools
                 Streaks(embers, 0.045f, 2f);
             }
 
+            // The explosion itself: a few big fireballs, a child of the smoke so the same Emit call moves and fires it.
+            ParticleSystem blast = NewSystem(ctx, "Impact Fireball", smoke.transform, kit.firePuff, 48);
+            {
+                ParticleSystem.MainModule main = blast.main;
+                main.startLifetime = Range(0.8f, 1.4f);
+                main.startSpeed = Range(1.5f, 6f);
+                main.startSize = Range(5f, 9f);
+                Dome(blast, 1.0f);
+                Drag(blast, 3f);
+                Spin(blast, 0.4f);
+                FxArt.Flipbook(blast, 0.04f, 0.95f);
+            }
+            disaster.impactFire = blast;
             disaster.impactSmoke = smoke;
             disaster.impactEmbers = embers;
         }
@@ -162,12 +175,11 @@ namespace PotionGiant.EditorTools
                 ParticleSystem.MainModule main = trail.main;
                 main.startLifetime = Range(0.45f, 0.85f);       // shorter than blastFxTime: the unit switches off after that
                 main.startSpeed = Range(0f, 1.2f);
-                main.startSize = Range(1.7f, 3.1f);
+                main.startSize = Range(2.8f, 4.6f);
                 ParticleSystem.EmissionModule emission = trail.emission;
                 emission.rateOverTime = 46f;
                 Ball(trail, 0.35f);
-                OverLife(trail, FireGradient());
-                SizeOverLife(trail, 0f, 0.65f, 0.15f, 1f, 1f, 0.35f);
+                FxArt.Flipbook(trail, 0.08f, 0.92f);
                 Spin(trail, 1.6f);
             }
             ParticleSystem head = NewSystem(ctx, "Head Glow", trail.transform, kit.glow, 8);
@@ -434,6 +446,8 @@ namespace PotionGiant.EditorTools
             // The cloud texture is mid grey: tints above 1 lift it, and push the flames into bloom.
             kit.puff = Finish(SceneContext.Mat("DisastersD_ToonPuff", new Color(1.25f, 1.25f, 1.25f, 1f), SceneContext.MatKind.Particle, transparent: true), toonPuff, PuffOffset);
             kit.firePuff = Finish(SceneContext.Mat("DisastersD_FirePuff", new Color(2.1f, 1.7f, 1.35f, 1f), SceneContext.MatKind.Particle, transparent: true), toonPuff, PuffOffset);
+            FxArt.Sheet(kit.puff, FxArt.Smoke, new Color(1.05f, 1.05f, 1.05f, 1f));
+            FxArt.Sheet(kit.firePuff, FxArt.Fireball, new Color(1.8f, 1.6f, 1.45f, 1f));
             kit.glow = Finish(SceneContext.Mat("DisastersD_Glow", new Color(2.2f, 2.0f, 1.9f, 1f), SceneContext.MatKind.Particle, additive: true), glow, GlowOffset);
             // Telegraphs: alpha comes from the gradient texture (v), the colour is set per renderer at runtime.
             kit.telegraph = Finish(SceneContext.Mat("DisastersD_Telegraph", new Color(1.9f, 0.70f, 0.10f, 1f), SceneContext.MatKind.Unlit, additive: true, doubleSided: true), gradient, GlowOffset);
@@ -926,6 +940,7 @@ namespace PotionGiant.EditorTools
             ParticleSystem.RotationOverLifetimeModule rot = ps.rotationOverLifetime;
             rot.enabled = true;
             rot.z = Range(-0.3f, 0.3f);
+            FxArt.Flipbook(ps, 0.18f, 0.86f);
             OverLife(ps, Ramp(Color.white, new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, inEnd), new GradientAlphaKey(1f, outStart), new GradientAlphaKey(0f, 1f)));
             SizeOverLife(ps, 0f, 0.3f, 0.2f, 1f, 0.75f, 1f, 1f, 0.3f);
         }
@@ -934,23 +949,6 @@ namespace PotionGiant.EditorTools
         {
             var g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(colour, 0f), new GradientColorKey(colour, 1f) }, alphas);
-            return g;
-        }
-
-        /// <summary>White-hot at the rock, orange, then dark smoke.</summary>
-        static Gradient FireGradient()
-        {
-            var g = new Gradient();
-            g.SetKeys(
-                new[]
-                {
-                    new GradientColorKey(new Color(1f, 0.95f, 0.62f), 0f), new GradientColorKey(new Color(1f, 0.62f, 0.14f), 0.25f),
-                    new GradientColorKey(new Color(0.92f, 0.26f, 0.05f), 0.55f), new GradientColorKey(new Color(0.24f, 0.17f, 0.15f), 1f),
-                },
-                new[]
-                {
-                    new GradientAlphaKey(0.2f, 0f), new GradientAlphaKey(1f, 0.08f), new GradientAlphaKey(0.85f, 0.6f), new GradientAlphaKey(0f, 1f),
-                });
             return g;
         }
     }

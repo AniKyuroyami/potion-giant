@@ -95,7 +95,7 @@ namespace PotionGiant.EditorTools
             GameObject mesh = Object.Instantiate(source.gameObject, pivot);
             mesh.name = name;
             mesh.transform.localPosition = Vector3.zero;      // keeps the rotation and scale the model was imported with
-            pivot.localPosition = new Vector3(name == "Arm Left" ? -0.27f : 0.27f, -0.43f, 0.06f);
+            pivot.localPosition = new Vector3(name == "Arm Left" ? -0.25f : 0.25f, -0.35f, 0.14f);
             pivot.localRotation = Quaternion.Euler(-9f, name == "Arm Left" ? 11f : -11f, 0f);
             return pivot;
         }

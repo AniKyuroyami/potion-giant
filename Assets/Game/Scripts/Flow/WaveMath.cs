@@ -3,36 +3,71 @@ using UnityEngine;
 namespace PotionGiant
 {
     /// <summary>
-    /// Pure wave-scaling maths for the run loop (HANDOFF section 4, "Run structure"). No state, no scene access:
-    /// everything here is covered by WaveMathTests.
+    /// Pure wave-scaling maths for the run loop: how many potions, how fast, how long the breathers are, which waves are
+    /// rage waves. No state, no scene access: everything here is covered by WaveMathTests. Where a potion lands and
+    /// whether it may be thrown at all is decided by ThrowPlanner, which can only make a tell longer, never shorter.
     /// </summary>
     public static class WaveMath
     {
         /// <summary>Seconds a potion spends in the air.</summary>
         public const float FlightDuration = 2.5f;
         /// <summary>Seconds between spawning and the first wave.</summary>
-        public const float CountdownDuration = 8f;
-        /// <summary>Seconds between two potions of the same wave.</summary>
-        public const float PotionGap = 6f;
+        public const float CountdownDuration = 5f;
         /// <summary>Seconds the "Bank N coins and leave" prompt stays up at the start of a calm phase.</summary>
         public const float CashOutPromptSeconds = 5f;
-        /// <summary>The most potions a single wave ever throws.</summary>
-        public const int MaxPotionsPerWave = 3;
+        /// <summary>The most potions a single wave ever throws (late rage waves).</summary>
+        public const int MaxPotionsPerWave = 5;
+        /// <summary>The most potions that are in the giant's hand, in the air or running as a disaster at the same time.</summary>
+        public const int MaxPotionsAtOnce = 4;
+        /// <summary>The shortest tell of any wave.</summary>
+        public const float MinTell = 1.4f;
+        /// <summary>Every Nth wave is a rage wave: the giant roars, throws more and faster, coins count double.</summary>
+        public const int RageEvery = 5;
+        /// <summary>From this wave on it is sudden death: shortest breathers, no let-up in the music.</summary>
+        public const int SuddenDeathWave = 10;
+        public const int RageCoinMultiplier = 2;
         /// <summary>Height of the projectile's arc above the straight line from the bottle to the target.</summary>
         public const float ArcApex = 35f;
 
-        /// <summary>1 potion for waves 1-3, 2 for waves 4-7, 3 from wave 8.</summary>
+        public static bool IsRage(int wave) { return wave > 0 && wave % RageEvery == 0; }
+        public static bool IsSuddenDeath(int wave) { return wave >= SuddenDeathWave; }
+
+        /// <summary>1 potion in wave 1, 2 in waves 2-3, 3 in waves 4-7, then 4. A rage wave throws one more.</summary>
         public static int PotionsInWave(int wave)
         {
-            if (wave <= 3) return 1;
-            if (wave <= 7) return 2;
-            return MaxPotionsPerWave;
+            int n = wave <= 1 ? 1 : wave <= 3 ? 2 : wave <= 7 ? 3 : 4;
+            if (IsRage(wave)) n++;
+            return Mathf.Min(n, MaxPotionsPerWave);
         }
 
-        /// <summary>How long the giant holds the bottle up: 3.0 s, shrinking 0.15 s per wave to a floor of 1.5 s.</summary>
+        /// <summary>How many potions may overlap: 2 from wave 2, 3 from wave 4, 4 from wave 8 and in every rage wave.</summary>
+        public static int PotionsAtOnce(int wave)
+        {
+            if (wave <= 1) return 1;
+            if (wave >= 8 || IsRage(wave)) return MaxPotionsAtOnce;
+            return wave <= 3 ? 2 : 3;
+        }
+
+        /// <summary>
+        /// How long the giant holds the bottle up at least: 3.0 s in wave 1, 0.18 s less every wave, 20% less again in a
+        /// rage wave, never below MinTell. ThrowPlanner makes it longer when the way to safety is longer.
+        /// </summary>
         public static float TellDuration(int wave)
         {
-            return Mathf.Max(1.5f, 3f - 0.15f * (Mathf.Max(1, wave) - 1));
+            float tell = 3f - 0.18f * (Mathf.Max(1, wave) - 1);
+            if (IsRage(wave)) tell *= 0.8f;
+            return Mathf.Max(MinTell, tell);
+        }
+
+        /// <summary>
+        /// Seconds from one tell to the next inside a wave: 6.5 s in wave 2 down to 3 s; a rage wave is a third faster.
+        /// The giant has one throwing arm, so GameManager also waits until the previous bottle has left his hand.
+        /// </summary>
+        public static float PotionGap(int wave)
+        {
+            float gap = 7f - 0.5f * (Mathf.Max(1, wave) - 1);
+            if (IsRage(wave)) gap *= 0.67f;
+            return Mathf.Max(3f, gap);
         }
 
         /// <summary>Damage and spawn-rate multiplier: 1 + 0.12 per wave after the first. Never applied to durations.</summary>
@@ -41,10 +76,21 @@ namespace PotionGiant
             return 1f + 0.12f * (Mathf.Max(1, wave) - 1);
         }
 
-        /// <summary>Breather after a wave: 8 s, shrinking 0.5 s per wave to a floor of 4 s.</summary>
-        public static float CalmDuration(int wave)
+        /// <summary>
+        /// Breather after a wave: 6 s, down to 5 s; one second more while the cash-out offer is up, so the decision to
+        /// bank always gets its full prompt. Sudden death keeps the 5 s minimum.
+        /// </summary>
+        public static float CalmDuration(int wave, bool cashOutOffered)
         {
-            return Mathf.Max(4f, 8f - 0.5f * (Mathf.Max(1, wave) - 1));
+            float calm = IsSuddenDeath(wave) ? 5f : Mathf.Max(5f, 6f - 0.2f * (Mathf.Max(1, wave) - 1));
+            return cashOutOffered ? Mathf.Max(calm + 1f, CashOutPromptSeconds) : calm;
+        }
+
+        /// <summary>Coins for a lethal hit that missed the player by under two metres.</summary>
+        public static int CloseCallBonus(int wave)
+        {
+            int coins = 4 + Mathf.Max(1, wave);
+            return IsRage(wave) ? coins * RageCoinMultiplier : coins;
         }
 
         /// <summary>

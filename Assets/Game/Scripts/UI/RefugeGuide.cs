@@ -30,6 +30,7 @@ namespace PotionGiant
         [Tooltip("Metres above the stand point the marker hovers.")] public float hoverHeight = 2.6f;
         public float marginSide = 110f;
         public float marginLeft = 110f;
+        [Tooltip("The beacon beam goes out when the player is this close.")] public float beaconOff = 16f;
         public float marginTop = 270f;
         public float marginBottom = 250f;
 
@@ -135,7 +136,13 @@ namespace PotionGiant
                     Evaluate(retarget);
                 }
             }
-            if (target != null) DistanceMetres = Mathf.RoundToInt(HudUtil.FlatDistance(G.Player.Position, target.standPoint));
+            if (target != null)
+            {
+                float away = HudUtil.FlatDistance(G.Player.Position, target.standPoint);
+                DistanceMetres = Mathf.RoundToInt(away);
+                // The light beam guides from afar. Standing inside it would tint the whole view, so it goes out on arrival.
+                if (target.beacon != null) HudUtil.SetActive(target.beacon, away > (target.beacon.activeSelf ? beaconOff : beaconOff + 4f));
+            }
 
             HudUtil.Fade(safeGroup, SafeHere ? 1f : 0f, 5f, dt);
             HudUtil.SetScale(safePop, ref appliedSafeScale, 1f + 0.14f * HudUtil.Pop(Time.time - safePopTime, 0.35f));
@@ -230,8 +237,9 @@ namespace PotionGiant
             target = r;
             if (r != null)
             {
-                if (r.beacon != null) HudUtil.SetActive(r.beacon, true);
-                DistanceMetres = Mathf.RoundToInt(HudUtil.FlatDistance(G.Player.Position, r.standPoint));
+                float away = HudUtil.FlatDistance(G.Player.Position, r.standPoint);
+                if (r.beacon != null) HudUtil.SetActive(r.beacon, away > beaconOff);
+                DistanceMetres = Mathf.RoundToInt(away);
             }
         }
 

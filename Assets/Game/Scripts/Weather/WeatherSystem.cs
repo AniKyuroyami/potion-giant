@@ -80,10 +80,10 @@ namespace PotionGiant
         [Range(0f, 1f)] public float rainLoopVolume = 0.7f;
         [Range(0f, 1f)] public float shelteredRainVolume = 0.55f;
         [Range(0f, 1f)] public float windLoopVolume = 0.8f;
-        public float thunderMinGap = 15f;
-        public float thunderMaxGap = 30f;
-        [Range(0f, 1f)] public float thunderVolumeMin = 0.18f;
-        [Range(0f, 1f)] public float thunderVolumeMax = 0.32f;
+        public float thunderMinGap = 5f;
+        public float thunderMaxGap = 11f;
+        [Range(0f, 1f)] public float thunderVolumeMin = 0.35f;
+        [Range(0f, 1f)] public float thunderVolumeMax = 0.65f;
         public Color thunderFlashColor = new Color(0.80f, 0.85f, 1.00f);
 
         // ------------------------------------------------ state ------------------------------------------------

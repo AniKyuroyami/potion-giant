@@ -51,7 +51,7 @@ namespace PotionGiant
     {
         [Header("Parts (assigned by TouchPart)")]
         public CanvasGroup group;
-        [Tooltip("Kept inside the safe area of the screen (notch, rounded corners).")] public RectTransform safeRoot;
+        [Tooltip("Parent of everything: inactive while the controls are not shown.")] public RectTransform root;
         public RectTransform stickBase;
         public RectTransform stickKnob;
         public Image stickRim;
@@ -59,7 +59,8 @@ namespace PotionGiant
         public RectTransform crouchButton;
         public RectTransform pauseButton;
         public RectTransform bankButton;
-        public Image jumpImage, crouchImage, pauseImage, bankImage;
+        public Image jumpImage;
+        public Image crouchImage;
         public Text bankText;
 
         [Header("Feel")]
@@ -86,8 +87,6 @@ namespace PotionGiant
         bool jumpNow, sprint, crouch, bankOffered, visible, touchDevice;
         float lastTouchTime = -10f, alpha;
         Vector2 stickRest;
-        Rect appliedSafeArea;
-        Vector2Int appliedScreen;
         Canvas canvas;
         PauseMenu pauseMenu;
 
@@ -173,9 +172,7 @@ namespace PotionGiant
 
             float target = show ? (stickFinger != None || lookFinger != None ? 1f : idleAlpha) : 0f;
             if (alpha != target) SetAlpha(Mathf.MoveTowards(alpha, target, Time.unscaledDeltaTime * 5f));
-            if (!show) return;
-            FitSafeArea();
-            Draw();
+            if (show) Draw();
         }
 
         // ------------------------------------------------ fingers ------------------------------------------------
@@ -315,17 +312,7 @@ namespace PotionGiant
         {
             alpha = a;
             if (group != null) group.alpha = a;
-            if (safeRoot != null && safeRoot.gameObject.activeSelf != a > 0f) safeRoot.gameObject.SetActive(a > 0f);
-        }
-
-        void FitSafeArea()
-        {
-            var size = new Vector2Int(Screen.width, Screen.height);
-            Rect area = Screen.safeArea;
-            if (safeRoot == null || (area == appliedSafeArea && size == appliedScreen) || size.x <= 0 || size.y <= 0) return;
-            appliedSafeArea = area;
-            appliedScreen = size;
-            CanvasFit.Inset(safeRoot, area, size);
+            if (root != null && root.gameObject.activeSelf != a > 0f) root.gameObject.SetActive(a > 0f);
         }
 
         void Draw()
@@ -353,63 +340,5 @@ namespace PotionGiant
         }
 
         static void Tint(Image image, Color c) { if (image != null && image.color != c) image.color = c; }
-    }
-
-    /// <summary>
-    /// Keeps the main canvas readable from a 6 inch phone to a desktop monitor. Every screen is laid out for 1920 x 1080
-    /// units; the canvas never shows less than that, so nothing is cut off on any aspect ratio. Phones get a smaller
-    /// reference, which makes everything about 20 % larger. The HUD is also pulled in from the notch.
-    /// </summary>
-    [DefaultExecutionOrder(-400)]
-    [RequireComponent(typeof(CanvasScaler))]
-    public class CanvasFit : MonoBehaviour
-    {
-        public Vector2 desktopReference = new Vector2(1920f, 1080f);
-        [Tooltip("The tallest screens (settings, shop) are 870 units high: do not go below 900.")]
-        public Vector2 phoneReference = new Vector2(1700f, 900f);
-        [Tooltip("Screens with a shorter side below this many inches count as phones.")] public float phoneInches = 4f;
-        [Tooltip("Full-screen layers whose content must stay clear of the notch.")] public RectTransform[] keepInSafeArea = new RectTransform[0];
-
-        CanvasScaler scaler;
-        Vector2Int seen;
-        Rect seenArea;
-
-        void Awake()
-        {
-            scaler = GetComponent<CanvasScaler>();
-            Apply();
-        }
-
-        void Update()
-        {
-            if (Screen.width != seen.x || Screen.height != seen.y || Screen.safeArea != seenArea) Apply();
-        }
-
-        void Apply()
-        {
-            seen = new Vector2Int(Screen.width, Screen.height);
-            seenArea = Screen.safeArea;
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            scaler.referenceResolution = IsPhone() ? phoneReference : desktopReference;
-            for (int i = 0; i < keepInSafeArea.Length; i++)
-                if (keepInSafeArea[i] != null) Inset(keepInSafeArea[i], seenArea, seen);
-        }
-
-        bool IsPhone()
-        {
-            if (!Application.isMobilePlatform && SystemInfo.deviceType != DeviceType.Handheld) return false;
-            float dpi = Screen.dpi;
-            return dpi < 50f || Mathf.Min(Screen.width, Screen.height) / dpi < phoneInches;
-        }
-
-        /// <summary>Stretches a rect over the safe part of the screen.</summary>
-        public static void Inset(RectTransform rt, Rect area, Vector2Int screen)
-        {
-            if (screen.x <= 0 || screen.y <= 0) return;
-            rt.anchorMin = new Vector2(area.xMin / screen.x, area.yMin / screen.y);
-            rt.anchorMax = new Vector2(area.xMax / screen.x, area.yMax / screen.y);
-            rt.offsetMin = rt.offsetMax = Vector2.zero;
-        }
     }
 }

@@ -150,37 +150,45 @@ namespace PotionGiant.EditorTools
 
         SettingsScreen BuildSettings(SceneContext ctx, bool withReset)
         {
+            // The whole window must stay below 880 units: phones show the menus on a canvas 900 units high.
             RectTransform root = ScreenRoot(ctx, "Settings");
             Backdrop(root);
-            float height = withReset ? 850f : 730f;
+            float height = withReset ? 870f : 792f;
             RectTransform panel = Window(root, 1000f, height);
             Heading(panel, "SETTINGS", 1000f);
 
             var s = root.gameObject.AddComponent<SettingsScreen>();
-            const float rowH = 68f, step = 76f;
-            float y = 136f;
+            const float rowH = 58f, step = 63f;
+            float y = 124f;
 
-            s.sensitivitySlider = SliderRow(panel, "Mouse Sensitivity", "Mouse sensitivity", y, rowH, 0.2f, 3f, 1f, "1.00", out s.sensitivityValue);
+            s.sensitivitySlider = SliderRow(panel, "Mouse Sensitivity", "Look sensitivity", y, rowH, 0.2f, 3f, 1f, "1.00", out s.sensitivityValue);
             y += step;
             s.fovSlider = SliderRow(panel, "Field Of View", "Field of view", y, rowH, 60f, 100f, 75f, "75", out s.fovValue);
             y += step;
             s.volumeSlider = SliderRow(panel, "Master Volume", "Master volume", y, rowH, 0f, 1f, 0.8f, "80%", out s.volumeValue);
             y += step;
-            s.invertYToggle = ToggleRow(panel, "Invert Y", "Invert Y axis", y, rowH, false);
+            s.musicSlider = SliderRow(panel, "Music Volume", "Music volume", y, rowH, 0f, 1f, 0.7f, "70%", out s.musicValue);
             y += step;
 
-            RectTransform quality = At(UiKit.Rect("Quality", panel), 36f, y, 928f, rowH);
-            Txt("Label", quality, "Quality", 26, 24f, 0f, 380f, rowH, TextAnchor.MiddleLeft, UiKit.TextMain);
-            string[] tiers = { "Low", "Medium", "High" };
+            RectTransform quality = At(UiKit.Rect("Quality", panel), 36f, y, 928f, 92f);
+            Txt("Label", quality, "Quality", 26, 24f, 0f, 260f, rowH, TextAnchor.MiddleLeft, UiKit.TextMain);
+            string[] tiers = { "Auto", "Low", "Medium", "High", "Ultra" };
             s.qualityButtons = new Button[tiers.Length];
             s.qualityImages = new Image[tiers.Length];
             for (int i = 0; i < tiers.Length; i++)
             {
-                s.qualityButtons[i] = Btn(tiers[i], quality, tiers[i], 410f + i * 166f, 7f, 154f, 54f, i == 2 ? s.qualityOnColor : s.qualityOffColor, 24);
+                s.qualityButtons[i] = Btn(tiers[i], quality, tiers[i], 290f + i * 124f, 4f, 116f, 50f, i == 0 ? s.qualityOnColor : s.qualityOffColor, 23);
                 s.qualityImages[i] = (Image)s.qualityButtons[i].targetGraphic;
             }
-            y += step;
+            s.qualityInfo = Fit(Txt("Running", quality, "Auto uses High on this device, drawn at 100% resolution", 19, 24f, 60f, 880f, 28f,
+                TextAnchor.MiddleRight, UiKit.TextDim), 12);
+            y += 98f;
 
+            s.resolutionSlider = SliderRow(panel, "Resolution", "Highest resolution", y, rowH, 0.5f, 1f, 1f, "100%", out s.resolutionValue);
+            y += step;
+            s.steadyToggle = ToggleHalf(panel, "Steady Frame Rate", "Steady frame rate", 36f, y, rowH, true);
+            s.invertYToggle = ToggleHalf(panel, "Invert Y", "Invert Y axis", 506f, y, rowH, false);
+            y += step;
             s.unlockToggle = ToggleRow(panel, "Unlock Everything", "Unlock everything (testing)", y, rowH, true);
             y += step;
 
@@ -188,33 +196,37 @@ namespace PotionGiant.EditorTools
             {
                 RectTransform normal = At(UiKit.Rect("Reset Progress", panel), 36f, y, 928f, rowH);
                 Txt("Label", normal, "Progress", 26, 24f, 0f, 380f, rowH, TextAnchor.MiddleLeft, UiKit.TextMain);
-                s.resetButton = Btn("Reset", normal, "Reset progress", 410f, 6f, 486f, 56f, ButtonDanger, 24);
+                s.resetButton = Btn("Reset", normal, "Reset progress", 410f, 2f, 486f, 54f, ButtonDanger, 24);
                 s.resetNormal = normal.gameObject;
 
                 RectTransform confirm = At(UiKit.Rect("Reset Confirm", panel), 36f, y, 928f, rowH);
                 Fit(Txt("Question", confirm, "Erase coins, level, perks and records?", 24, 24f, 0f, 370f, rowH, TextAnchor.MiddleLeft, UiKit.Bad, true), 16);
-                s.confirmYesButton = Btn("Yes", confirm, "Yes, erase it", 410f, 6f, 236f, 56f, ButtonDanger, 24);
-                s.confirmNoButton = Btn("No", confirm, "No, keep it", 660f, 6f, 236f, 56f, ButtonDark, 24);
+                s.confirmYesButton = Btn("Yes", confirm, "Yes, erase it", 410f, 2f, 236f, 54f, ButtonDanger, 24);
+                s.confirmNoButton = Btn("No", confirm, "No, keep it", 660f, 2f, 236f, 54f, ButtonDark, 24);
                 s.confirmRoot = confirm.gameObject;
                 confirm.gameObject.SetActive(false);
                 y += step;
-                s.statusText = Txt("Status", panel, "", 22, 60f, y - 6f, 880f, 30f, TextAnchor.MiddleCenter, UiKit.Good);
+                s.statusText = Txt("Status", panel, "", 20, 60f, y - 4f, 880f, 26f, TextAnchor.MiddleCenter, UiKit.Good);
             }
 
-            s.backButton = Btn("Back", panel, "BACK", 340f, height - 96f, 320f, 64f, ButtonAccent, 28);
+            s.backButton = Btn("Back", panel, "BACK", 340f, height - 78f, 320f, 58f, ButtonAccent, 28);
 
-            // Keyboard / gamepad: one column, with the quality buttons as a row in it. Left / right on a slider moves it.
-            Button low = s.qualityButtons[0], mid = s.qualityButtons[1], high = s.qualityButtons[2];
+            // Keyboard / gamepad: one column, with the quality buttons and the two small toggles as rows in it.
+            // Left / right on a slider moves it.
+            Button auto = s.qualityButtons[0];
             Nav(s.sensitivitySlider, s.backButton, s.fovSlider);
             Nav(s.fovSlider, s.sensitivitySlider, s.volumeSlider);
-            Nav(s.volumeSlider, s.fovSlider, s.invertYToggle);
-            Nav(s.invertYToggle, s.volumeSlider, low);
-            Nav(low, s.invertYToggle, s.unlockToggle, null, mid);
-            Nav(mid, s.invertYToggle, s.unlockToggle, low, high);
-            Nav(high, s.invertYToggle, s.unlockToggle, mid, null);
+            Nav(s.volumeSlider, s.fovSlider, s.musicSlider);
+            Nav(s.musicSlider, s.volumeSlider, auto);
+            for (int i = 0; i < tiers.Length; i++)
+                Nav(s.qualityButtons[i], s.musicSlider, s.resolutionSlider, i > 0 ? s.qualityButtons[i - 1] : null,
+                    i + 1 < tiers.Length ? s.qualityButtons[i + 1] : null);
+            Nav(s.resolutionSlider, auto, s.steadyToggle);
+            Nav(s.steadyToggle, s.resolutionSlider, s.unlockToggle, null, s.invertYToggle);
+            Nav(s.invertYToggle, s.resolutionSlider, s.unlockToggle, s.steadyToggle, null);
             if (withReset)
             {
-                Nav(s.unlockToggle, low, s.resetButton);
+                Nav(s.unlockToggle, s.steadyToggle, s.resetButton);
                 Nav(s.resetButton, s.unlockToggle, s.backButton);
                 Nav(s.confirmYesButton, null, s.backButton, null, s.confirmNoButton);
                 Nav(s.confirmNoButton, null, s.backButton, s.confirmYesButton, null);
@@ -222,12 +234,23 @@ namespace PotionGiant.EditorTools
             }
             else
             {
-                Nav(s.unlockToggle, low, s.backButton);
+                Nav(s.unlockToggle, s.steadyToggle, s.backButton);
                 Nav(s.backButton, s.unlockToggle, s.sensitivitySlider);
             }
 
             s.screen = Finish(root, panel, new Vector2(0f, -40f), s.sensitivitySlider, false);
             return s;
+        }
+
+        /// <summary>Toggle that takes half a row: the box first, then the label.</summary>
+        Toggle ToggleHalf(RectTransform panel, string name, string label, float x, float y, float h, bool value)
+        {
+            Toggle toggle = ToggleRow(panel, name, label, y, h, value);
+            At((RectTransform)toggle.transform, x, y, 458f, h);
+            At((RectTransform)toggle.targetGraphic.transform, 24f, (h - 44f) * 0.5f, 44f, 44f);
+            Text text = LabelOf(toggle);
+            if (text != null) At(text.rectTransform, 84f, 0f, 360f, h);
+            return toggle;
         }
 
         Slider SliderRow(RectTransform panel, string name, string label, float y, float h, float min, float max, float value, string shown, out Text valueText)

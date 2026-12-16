@@ -68,6 +68,7 @@ namespace PotionGiant
         [Header("Scene objects (made by DisastersDPart)")]
         public MeteorUnit[] meteors = new MeteorUnit[0];
         public ParticleSystem impactSmoke;
+        [Tooltip("The explosion, a child of the impact smoke.")] public ParticleSystem impactFire;
         public ParticleSystem impactEmbers;
         public Transform[] scorchMarks = new Transform[0];
 
@@ -536,6 +537,7 @@ namespace PotionGiant
                     impactSmoke.Emit(steam, smokePerImpact);
                 }
                 else impactSmoke.Emit(smokePerImpact);
+                if (impactFire != null && !water) impactFire.Emit(4);      // moves with the smoke, it is a child of it
             }
             if (impactEmbers != null && embersPerImpact > 0 && !water)
             {

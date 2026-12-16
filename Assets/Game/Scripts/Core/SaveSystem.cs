@@ -12,8 +12,17 @@ namespace PotionGiant
         public float fov = 75f;               // 60 .. 100
         public bool invertY = false;
         public float masterVolume = 0.8f;     // 0 .. 1
-        public int quality = 2;               // 0 Low, 1 Medium, 2 High
+        public int quality = 2;               // 0 Low, 1 Medium, 2 High: the tier in use, High also stands for Ultra (set by QualityApplier)
         public bool unlockEverything = true;  // "Unlock everything (testing)" - ON by default for now
+        // Added later. A save file without them keeps these defaults.
+        public int qualityChoice = QualityAuto;   // what the player picked: -1 Auto, 0 Low, 1 Medium, 2 High, 3 Ultra
+        public int autoTier = -1;             // the tier Auto settled on for autoDevice, -1 = not decided yet
+        public string autoDevice = "";        // graphics card and processor autoTier belongs to
+        public float resolutionScale = 1f;    // 0.5 .. 1 of the screen resolution, the upper limit of the dynamic resolution
+        public bool dynamicResolution = true; // lower the resolution for a moment instead of dropping frames
+        public float musicVolume = 0.7f;      // 0 .. 1, on top of masterVolume
+
+        public const int QualityAuto = -1, QualityLow = 0, QualityMedium = 1, QualityHigh = 2, QualityUltra = 3;
     }
 
     [Serializable]
@@ -123,6 +132,11 @@ namespace PotionGiant
             s.fov = Mathf.Clamp(s.fov, 60f, 100f);
             s.masterVolume = Mathf.Clamp01(s.masterVolume);
             s.quality = Mathf.Clamp(s.quality, 0, 2);
+            s.qualityChoice = Mathf.Clamp(s.qualityChoice, GameSettings.QualityAuto, GameSettings.QualityUltra);
+            s.autoTier = Mathf.Clamp(s.autoTier, -1, GameSettings.QualityUltra);
+            if (s.autoDevice == null) s.autoDevice = "";
+            s.resolutionScale = s.resolutionScale > 0f ? Mathf.Clamp(s.resolutionScale, 0.5f, 1f) : 1f;
+            s.musicVolume = Mathf.Clamp01(s.musicVolume);
         }
 
         static int[] Resize(int[] src)
