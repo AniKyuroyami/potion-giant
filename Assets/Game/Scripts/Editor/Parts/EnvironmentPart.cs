@@ -141,6 +141,7 @@ namespace PotionGiant.EditorTools
                     case MapObjectKind.PotionPool:
                         renderer.sharedMaterial = SceneContext.Mat("PotionPool", new Color(0.55f, 0.16f, 0.85f, 1f), SceneContext.MatKind.Lit, false, 0.9f, new Color(0.9f, 0.25f, 1.6f));
                         renderer.shadowCastingMode = ShadowCastingMode.Off;
+                        BuildPoolBubbles(go);
                         break;
 
                     case MapObjectKind.LilyPad:
@@ -325,6 +326,58 @@ namespace PotionGiant.EditorTools
             pr.receiveShadows = false;
         }
 
+        /// <summary>Slow glowing bubbles rising off the potion pool in the pit.</summary>
+        static void BuildPoolBubbles(GameObject pool)
+        {
+            var fx = new GameObject("Pool Bubbles");
+            fx.transform.SetParent(pool.transform, false);
+            fx.transform.position = new Vector3(0f, RegionMap.PoolLevel + 0.1f, 0f);
+            fx.transform.rotation = Quaternion.identity;
+            SetWorldScale(fx.transform, Vector3.one);
+
+            Material mat = SceneContext.Mat("PoolBubble", new Color(0.95f, 0.55f, 1f, 0.9f), SceneContext.MatKind.Particle, true, 0f, default(Color), true);
+            Texture2D tex = SoftDot();
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            EditorUtility.SetDirty(mat);
+
+            var ps = fx.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.prewarm = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 4.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.5f, 1.6f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.45f, 1f, 0.9f), new Color(0.6f, 0.4f, 1f, 0.9f));
+            main.maxParticles = 70;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission;
+            em.rateOverTime = 16f;
+            var sh = ps.shape;
+            sh.shapeType = ParticleSystemShapeType.Circle;
+            sh.radius = 17f;
+            sh.radiusThickness = 0.75f;
+            sh.rotation = new Vector3(-90f, 0f, 0f);
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.3f, 0.3f);
+            vel.y = new ParticleSystem.MinMaxCurve(0.4f, 1.2f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.3f, 0.3f);
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.8f, 0.2f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+            var pr = fx.GetComponent<ParticleSystemRenderer>();
+            pr.sharedMaterial = mat;
+            pr.shadowCastingMode = ShadowCastingMode.Off;
+            pr.receiveShadows = false;
+        }
+
         static Material FlameMaterial()
         {
             Material m = SceneContext.Mat("BrazierFlame", new Color(1f, 0.8f, 0.5f, 1f), SceneContext.MatKind.Particle, true, 0f, default(Color), true);
@@ -461,6 +514,13 @@ namespace PotionGiant.EditorTools
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
                 if (m.HasProperty("_SpecularHighlights")) m.SetFloat("_SpecularHighlights", m.name.Contains("Potion") ? 1f : 0f);
                 if (!m.name.Contains("Potion")) m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                if (m.name == "Giant Eye")
+                {
+                    // Glowing eyes: readable against the sky from anywhere on the island.
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor", new Color(1.6f, 1.25f, 0.25f));
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                }
                 EditorUtility.SetDirty(m);
             }
         }

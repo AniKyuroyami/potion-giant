@@ -28,7 +28,7 @@ namespace PotionGiant.EditorTools
                 cam.fieldOfView = fov;
                 cam.nearClipPlane = 0.1f;
                 cam.farClipPlane = 1200f;
-                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.clearFlags = RenderSettings.skybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
                 cam.backgroundColor = RenderSettings.fogColor;
                 var data = go.AddComponent<UniversalAdditionalCameraData>();
                 data.renderPostProcessing = true;

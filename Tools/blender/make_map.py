@@ -323,6 +323,11 @@ def build_giant():
     cone(bm, 1.0, 0.0, 3.2, Matrix.Translation((0.0, -5.6, 33.0)) @ Matrix.Rotation(math.radians(90.0), 4, 'X'), 1, 10, True)
     ball(bm, 0.75, Matrix.Translation((-1.7, -4.3, 34.7)), 5, 2, True)
     ball(bm, 0.75, Matrix.Translation((1.7, -4.3, 34.7)), 5, 2, True)
+    # Pupils and scowling brows (dark hat material) so he reads as a character from the ground.
+    ball(bm, 0.34, Matrix.Translation((-1.6, -4.98, 34.6)), 2, 1, True)
+    ball(bm, 0.34, Matrix.Translation((1.6, -4.98, 34.6)), 2, 1, True)
+    rbox(bm, (-1.8, -4.7, 35.7), (2.1, 0.45, 0.42), 2, 'Y', math.radians(22.0))
+    rbox(bm, (1.8, -4.7, 35.7), (2.1, 0.45, 0.42), 2, 'Y', math.radians(-22.0))
     cone(bm, 3.4, 0.0, 7.5, Matrix.Translation((0.0, -3.6, 28.2)) @ Matrix.Rotation(math.radians(165.0), 4, 'X'), 3, 9, False)
     hat = Matrix.Translation((0.0, 0.3, 36.6)) @ Matrix.Rotation(math.radians(-9.0), 4, 'X')
     cone(bm, 8.2, 7.8, 0.7, hat, 2, 24, False)
