@@ -109,6 +109,8 @@ namespace PotionGiant
                     number.text = mode == Countdown ? HudText.Int(n) : HudText.Seconds(n);
                     popTime = now;
                     Layout();
+                    // Last three seconds before something happens: an audible tick.
+                    if (n > 0 && n <= 3 && !G.Flow.Paused) G.Audio.Play(Sfx.Countdown, mode == Countdown ? 0.9f : 0.5f);
                 }
             }
 

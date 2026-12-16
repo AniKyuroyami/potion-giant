@@ -66,12 +66,14 @@ namespace PotionGiant.EditorTools
         {
             SceneContext.EnsureFolder(WeatherDir);
             var states = new WeatherState[WeatherChain.KindCount];
+            // Icons first: importing a texture can unload data assets that were loaded just before it.
+            for (int i = 0; i < states.Length; i++) Icon((WeatherKind)i, ctx.IsGame);
             for (int i = 0; i < states.Length; i++)
             {
                 var kind = (WeatherKind)i;
                 WeatherState s = SceneContext.LoadOrCreate<WeatherState>(WeatherDir + "/Weather_" + WeatherDefaults.Name(kind) + ".asset");
                 WeatherDefaults.ApplyTo(s, kind);
-                s.icon = Icon(kind, ctx.IsGame);
+                s.icon = Icon(kind, false);
                 EditorUtility.SetDirty(s);
                 states[i] = s;
             }

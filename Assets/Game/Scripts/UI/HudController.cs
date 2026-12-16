@@ -12,11 +12,14 @@ namespace PotionGiant
     {
         public CanvasGroup group;
         [Tooltip("Alpha change per second when the HUD shows or hides.")] public float fadeSpeed = 5f;
+        [Tooltip("Nested canvases under the HUD (they keep the parts that move every frame from rebuilding the rest). Switched off while the HUD is hidden.")]
+        public Canvas[] layers = new Canvas[0];
 
         /// <summary>True while a run is active and the HUD is on screen. The other HUD parts skip their work when false.</summary>
         public static bool Visible { get; private set; }
 
         float alpha;
+        bool layersOn = true;
 
         void Awake()
         {
@@ -29,6 +32,15 @@ namespace PotionGiant
                 group.interactable = false;
                 group.blocksRaycasts = false;
             }
+            SetLayers(false);
+        }
+
+        void SetLayers(bool on)
+        {
+            if (layersOn == on) return;
+            layersOn = on;
+            for (int i = 0; i < layers.Length; i++)
+                if (layers[i] != null) layers[i].enabled = on;
         }
 
         void OnDisable() { Visible = false; }
@@ -41,6 +53,7 @@ namespace PotionGiant
             if (alpha == target) return;
             alpha = Mathf.MoveTowards(alpha, target, fadeSpeed * Time.unscaledDeltaTime);
             if (group != null) group.alpha = alpha;
+            SetLayers(alpha > 0f);
         }
     }
 }

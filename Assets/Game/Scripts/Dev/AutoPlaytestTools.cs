@@ -309,7 +309,7 @@ namespace PotionGiant.Dev
             }
             else if (sb.Length > 0)
             {
-                PlaytestReport.Fail("restart before the " + label + " deadly test left state behind: " + sb);
+                PlaytestReport.Fail("restart " + label + " left state behind: " + sb);
             }
         }
 
@@ -416,6 +416,7 @@ namespace PotionGiant.Dev
             {
                 Directory.CreateDirectory(dir);
                 string full = Path.Combine(dir, baseName + ".png");
+                if (File.Exists(full)) File.Delete(full);       // left by an earlier playtest: it must not pass for this one
                 ScreenCapture.CaptureScreenshot(full, 1);
                 shotFiles.Add(full);
             }

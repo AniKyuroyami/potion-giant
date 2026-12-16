@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drive the open Unity editor through Assets/Game/Scripts/Editor/Dev/AgentBridge.cs (no window focus needed).
+# Drive the open Unity editor through Assets/Game/Scripts/Editor/Bridge/AgentBridge.cs (no window focus needed).
 # usage: bridge.sh <timeout_seconds> <command...>
 #   bridge.sh 180 refresh                 -> recompile; prints "OK ..." or "COMPILE_ERRORS n" + the errors
 #   bridge.sh 600 call PotionGiant.EditorTools.SceneBuilder.BuildAll

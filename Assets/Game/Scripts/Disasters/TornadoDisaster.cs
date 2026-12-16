@@ -531,7 +531,7 @@ namespace PotionGiant
             if (immunity > 0f) accel *= 0.4f;                               // a moment to get clear after a fling
             float inv = d > 0.01f ? 1f / d : 0f;
             float ix = dx * inv, iz = dz * inv;                             // inward
-            Vector3 pull = new Vector3(ix * 0.92f + iz * 0.3f, 0f, iz * 0.92f - ix * 0.3f) * (accel * dt);   // inward plus a little swirl
+            Vector3 pull = new Vector3(ix * 0.92f - iz * 0.3f, 0f, iz * 0.92f + ix * 0.3f) * (accel * dt);   // inward plus a little swirl, the way the funnel spins
             pull = MeteorTornadoMath.SafePush(pp, pull, RegionMap.RoadOuter + 3f, RegionMap.RegionOuter + 4f, false);
             IKnockback body = player as IKnockback;
             if (body != null) body.AddImpulse(pull);

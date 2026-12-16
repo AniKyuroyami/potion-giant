@@ -47,7 +47,14 @@ namespace PotionGiant.EditorTools
         public Camera mainCamera;         // PlayerPart in Game, MenuPart's orbit camera in MainMenu
         public GameObject giant;          // GiantPart: root of the giant (body, arm, bottle)
         public Canvas canvas;             // the main screen-space canvas under UI (created by SceneBuilder before parts run)
-        public GameDatabase database;     // created by SceneBuilder before parts run; parts fill in potions / weather
+        /// <summary>Created by SceneBuilder before parts run; parts fill in potions / weather. Unity can unload an asset that
+        /// nothing in the scene uses yet while a part imports other assets, so it is fetched again when that happened.</summary>
+        public GameDatabase database
+        {
+            get { if (loadedDatabase == null) loadedDatabase = LoadOrCreate<GameDatabase>(SceneBuilder.DatabasePath); return loadedDatabase; }
+            set { loadedDatabase = value; }
+        }
+        GameDatabase loadedDatabase;
 
         public bool IsGame { get { return kind == SceneKind.Game; } }
 

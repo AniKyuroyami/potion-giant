@@ -9,7 +9,8 @@ namespace PotionGiant
     /// </summary>
     public class FissureCrack : MonoBehaviour
     {
-        public const float Lift = 0.07f;
+        /// <summary>Height above the sampled ground. The terrain facets can stand a few centimetres proud of the height field.</summary>
+        public const float Lift = 0.11f;
         const float OpenTime = 0.28f;
 
         public MeshFilter filter;

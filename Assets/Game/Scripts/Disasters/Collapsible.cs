@@ -301,7 +301,7 @@ namespace PotionGiant
             }
             bool slender = Mathf.Min(footHalfX, footHalfZ) + footRound < 1.8f;
             tiltDeg = slender ? Random.Range(16f, 30f) : Random.Range(6f, 13f);
-            sinkDepth = Mathf.Max(0f, height - Mathf.Min(height * 0.3f, 2.2f));     // ~70 % into the ground, never leaving more than a low heap
+            sinkDepth = Mathf.Max(0f, height - Mathf.Min(height * 0.3f, 1.5f));     // at least 70 % into the ground; what is left stays below eye level, since it can be walked through
         }
 
         void TickFall()

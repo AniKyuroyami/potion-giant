@@ -160,6 +160,12 @@ namespace PotionGiant.EditorTools
             if (body == null || arm == null || bottle == null)
                 Debug.LogWarning("[PG] Flow: giant is incomplete (body " + (body != null) + ", arm " + (arm != null) + ", bottle " + (bottle != null) + ").");
 
+            // Saved facing the village, where every run starts. At runtime he turns to the player by himself.
+            if (ctx.IsGame)
+            {
+                Vector3 spawn = RegionMap.Point(Region.Village, 26.5f);
+                root.transform.rotation = Quaternion.LookRotation(new Vector3(spawn.x, 0f, spawn.z));
+            }
             ctx.giant = root;
             return giant;
         }

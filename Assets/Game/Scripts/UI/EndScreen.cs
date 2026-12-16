@@ -37,10 +37,9 @@ namespace PotionGiant
         [Header("Coins")]
         public Text coinsKeptLabel;
         public Text coinsKeptText;
-        public GameObject lostRoot;
         public Text coinsLostLabel;
         public Text coinsLostText;
-        [Tooltip("Banked coins after this run.")] public Text walletText;
+        [Tooltip("All banked coins, this run included.")] public Text walletText;
 
         [Header("XP")]
         public Text levelText;
@@ -60,6 +59,7 @@ namespace PotionGiant
         public Color bankedColor = new Color(1.00f, 0.80f, 0.25f, 1f);
         public Color diedBackdrop = new Color(0.10f, 0.01f, 0.03f, 0.72f);
         public Color bankedBackdrop = new Color(0.05f, 0.03f, 0.10f, 0.72f);
+        public Color quietColor = new Color(0.72f, 0.72f, 0.78f, 1f);
         public Color xpColor = new Color(0.72f, 0.35f, 0.95f, 1f);
         public Color xpFlashColor = new Color(1f, 0.93f, 0.62f, 1f);
 
@@ -269,10 +269,10 @@ namespace PotionGiant
             shownKept = shownLost = -1;
             nextCoinTick = 0f;
             Set(coinsKeptLabel, s.banked ? "COINS BANKED" : "COINS KEPT");
-            if (lostRoot != null) lostRoot.SetActive(s.coinsLost > 0);
-            Set(coinsLostLabel, s.died ? "LOST HALF" : "COINS LOST");
+            Set(coinsLostLabel, s.died && s.coinsLost > 0 ? "LOST HALF" : "COINS LOST");
+            if (coinsLostText != null) coinsLostText.color = s.coinsLost > 0 ? diedColor : quietColor;
             ShowCoins(0, 0);
-            Set(walletText, "You have " + G.Progress.Coins.ToString("N0") + " coins");
+            Set(walletText, G.Progress.Coins.ToString("N0"));
 
             // xp
             xpLevel = Mathf.Max(1, s.levelBefore);

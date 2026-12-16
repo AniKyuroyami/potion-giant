@@ -18,9 +18,10 @@ namespace PotionGiant.Dev
     /// It drives the whole game through the shared contract only (G.*, GameEvents, Hazards, Disaster, Refuge,
     /// MapObject, RegionMap, uGUI) and writes PASS / FAIL lines through PlaytestReport.
     /// Order: 1 main menu, 2 game scene checks, 3 every potion at a safe and a deadly spot (with 8, the performance
-    /// samples), 4 weather, 5 a natural run to the cash-out and the end screen, 6 pause. Screenshots (7) are taken
-    /// along the way into Temp/AgentBridge/shots.
-    /// This file: lifecycle, event bookkeeping, shared helpers, steps 1 and 2.
+    /// samples), 4 weather, 5 a natural run to the cash-out and the end screen, 6 pause, 7 quit to the menu.
+    /// Screenshots are taken along the way into Temp/AgentBridge/shots.
+    /// This file: lifecycle, event bookkeeping, shared helpers, steps 1 and 2. AutoPlaytestSteps.cs: 3, 4, 6, 7 and
+    /// the performance samples. AutoPlaytestRun.cs: 5. AutoPlaytestTools.cs: places, buttons, screenshots, reset checks.
     /// </summary>
     [DisallowMultipleComponent]
     public partial class AutoPlaytest : MonoBehaviour
@@ -50,6 +51,8 @@ namespace PotionGiant.Dev
         float desiredTimeScale = 1f;
         bool enforceTimeScale;
         int timeScaleFixes;
+        bool pauseExpected;             // only step 6 pauses the game on purpose
+        int outsidePauses;
 
         // ---- waits ----
         bool waitOk;
@@ -178,17 +181,20 @@ namespace PotionGiant.Dev
                 yield return RunSafe("4. Weather", StepWeather());
                 yield return RunSafe("5. Run loop", StepRunLoop());
                 yield return RunSafe("6. Pause", StepPause());
+                yield return RunSafe("7. Quit to the menu", StepQuit());
             }
             else
             {
-                PlaytestReport.Section("2-6 skipped");
-                PlaytestReport.Fail("the Game scene never loaded (active scene '" + SceneManager.GetActiveScene().name + "'): steps 2 to 6 were not run");
+                PlaytestReport.Section("2-7 skipped");
+                PlaytestReport.Fail("the Game scene never loaded (active scene '" + SceneManager.GetActiveScene().name + "'): steps 2 to 7 were not run");
             }
             Conclude();
         }
 
         void Update()
         {
+            if (!pauseExpected && G.Flow.Paused) ResumeFromOutside();
+
             if (enforceTimeScale && !G.Flow.Paused && !Mathf.Approximately(Time.timeScale, desiredTimeScale))
             {
                 Time.timeScale = desiredTimeScale;
@@ -216,6 +222,16 @@ namespace PotionGiant.Dev
             }
         }
 
+        /// <summary>Somebody at the keyboard paused the game: go on, or every wait from here on would time out.</summary>
+        void ResumeFromOutside()
+        {
+            outsidePauses++;
+            Button resume = FindButton("resume");
+            if (resume != null && resume.gameObject.activeInHierarchy) resume.onClick.Invoke();   // closes the pause screen too
+            if (G.Flow.Paused) G.Flow.SetPaused(false);
+            if (outsidePauses == 1) PlaytestReport.Info("the game was paused from outside the test (Esc?); resuming it");
+        }
+
         void Conclude()
         {
             CurrentStep = "finishing";
@@ -237,7 +253,7 @@ namespace PotionGiant.Dev
                 (written == 0 && shotFiles.Count > 0 ? "  - no Game-view PNGs: the Game view was hidden, so frame times above exclude its rendering" : ""));
             PlaytestReport.Info("events seen: " + runStarts + " RunStarted, " + runResets + " RunReset, " + deaths + " PlayerDied, " + revives +
                 " PlayerRevived, " + subtitles + " subtitles, " + toasts + " toasts; natural disasters ended by the harness: " + foreignEnded +
-                "; time scale re-applied " + timeScaleFixes + " times");
+                "; time scale re-applied " + timeScaleFixes + " times, paused from outside " + outsidePauses + " times");
             PlaytestReport.Info("phase log: " + string.Join(" > ", phaseLog.ToArray()));
             PlaytestReport.Info("driver finished after " + F(Elapsed) + " s: " + PlaytestReport.Passed + " passed, " + PlaytestReport.Failed +
                 " failed, " + PlaytestReport.Warned + " inconclusive");

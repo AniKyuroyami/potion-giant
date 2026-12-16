@@ -12,6 +12,7 @@ namespace PotionGiant
     /// With several potions active it follows the most pressing one the player is not safe from yet, and prefers a
     /// refuge that also protects against the others.
     /// </summary>
+    [DefaultExecutionOrder(200)]   // after the player has placed the camera, so the marker does not lag a frame
     [DisallowMultipleComponent]
     public class RefugeGuide : MonoBehaviour
     {
@@ -64,6 +65,7 @@ namespace PotionGiant
         int shownLabel = -1, shownDistance = -1, shownIcon = -1;
         Vector2 appliedPosition = new Vector2(99999f, 99999f);
         float appliedArrow = 99999f;
+        bool nearCentre;   // the marker dims while it sits in the middle of the view
 
         void Awake()
         {
@@ -142,7 +144,7 @@ namespace PotionGiant
         void LateUpdate()
         {
             bool show = target != null && !SafeHere;
-            HudUtil.Fade(markerGroup, show ? 1f : 0f, 6f, Time.deltaTime);
+            HudUtil.Fade(markerGroup, show ? (nearCentre ? 0.6f : 1f) : 0f, 6f, Time.deltaTime);
             if (target != null && markerGroup.alpha > 0f) PlaceMarker();
         }
 
@@ -161,11 +163,10 @@ namespace PotionGiant
                 PotionThrow t = list[i];
                 if (t == null || t.ended || !HudUtil.ColourKnown(t)) continue;
                 anyKnown = true;
-                bool safe = IsSafeFrom(t.type);
+                bool safe = IsSafeFrom(t);
                 if (!safe) allSafe = false;
                 int score = urgency[Mathf.Clamp((int)t.type, 0, urgency.Length - 1)];
                 if (!safe) score += 100;
-                if (Affects(t)) score += 50;
                 if (ReferenceEquals(t, threatThrow)) score += 1;   // stay with the current one on a tie
                 if (score > worstScore) { worstScore = score; worst = t; }
             }
@@ -224,39 +225,52 @@ namespace PotionGiant
             }
         }
 
-        /// <summary>False for a local disaster far away from the player: it still gets a marker, but others go first.</summary>
-        static bool Affects(PotionThrow t)
+        /// <summary>Is the player somewhere this potion cannot hurt right now? Matches the rules the disasters use.</summary>
+        bool IsSafeFrom(PotionThrow t)
         {
             IPlayer p = G.Player;
+            Vector3 pos = p.Position;
             switch (t.type)
             {
-                case PotionType.Purple: return p.Region == t.region;
-                case PotionType.Red:
-                case PotionType.Orange:
-                    return p.Region == t.region || HudUtil.FlatDistance(p.Position, t.target) < 70f;
-                default: return true;
-            }
-        }
-
-        /// <summary>Is the player standing somewhere this potion cannot hurt? Matches the rules the disasters use.</summary>
-        bool IsSafeFrom(PotionType type)
-        {
-            IPlayer p = G.Player;
-            switch (type)
-            {
                 case PotionType.Blue:     // any ground or deck above the top of the flood: tower, cliff plateau
-                    return p.Position.y > RegionMap.FloodTop + 0.3f;
+                    return pos.y > RegionMap.FloodTop + 0.3f;
                 case PotionType.Green:    // a metre of margin: at 5 m the fog is survivable but laps at your chin
                     return p.EyePosition.y > RegionMap.AcidTop + 1f;
                 case PotionType.Yellow:
-                case PotionType.Orange:
-                case PotionType.Teal:
                     return p.Sheltered;
                 case PotionType.White:
                     return p.Sheltered || p.NearFire;
-                default:                  // fire, quake: inside a stone circle
-                    return InClearing(p.Position);
+                case PotionType.Orange:   // falls on one wedge, and near players within 30 m of it; houses do not hold
+                    return (p.Sheltered && !InHouse(pos)) || MetresOutside(t.region, pos) > 38f;
+                case PotionType.Teal:     // stays in its wedge, pulls from 35 m
+                    return p.Sheltered || MetresOutside(t.region, pos) > 45f;
+                case PotionType.Purple:   // one region, plus buildings near the impact in later waves
+                    return InClearing(pos) || (MetresOutside(t.region, pos) > 10f && HudUtil.FlatDistance(pos, t.target) > 50f);
+                default:                  // fire spreads, so it is only far away while no flames are near
+                    return InClearing(pos) || (MetresOutside(t.region, pos) > 25f && HudUtil.FlatDistance(pos, t.target) > 70f
+                                               && !FireSources.AnyWithin(pos, 25f, true));
             }
+        }
+
+        /// <summary>Flat distance from a point to the edge of a region's 72 degree wedge, 0 inside it.</summary>
+        static float MetresOutside(Region region, Vector3 pos)
+        {
+            float off = Mathf.Abs(Mathf.DeltaAngle(RegionMap.CentreAngleDeg(region), RegionMap.BlenderAngleDeg(pos.x, pos.z))) - 36f;
+            if (off <= 0f) return 0f;
+            return RegionMap.Radius(pos) * Mathf.Sin(Mathf.Min(off, 90f) * Mathf.Deg2Rad);
+        }
+
+        /// <summary>Houses count as a roof, but a meteor brings them down.</summary>
+        static bool InHouse(Vector3 pos)
+        {
+            List<MapObject> all = MapObject.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                MapObject m = all[i];
+                if (m == null || m.kind != MapObjectKind.House) continue;
+                if (m.FlatDistance(pos) <= m.footprintRadius) return true;
+            }
+            return false;
         }
 
         bool InClearing(Vector3 pos)
@@ -282,26 +296,34 @@ namespace PotionGiant
 
             Vector3 world = target.standPoint;
             world.y += hoverHeight;
-            Vector3 vp = cam.WorldToViewportPoint(world);
             Rect rect = area.rect;
             float halfW = rect.width * 0.5f, halfH = rect.height * 0.5f;
+            Vector3 vp = cam.WorldToViewportPoint(world);
             float x = (vp.x - 0.5f) * rect.width;
             float y = (vp.y - 0.5f) * rect.height;
-            bool behind = vp.z <= 0.05f;
-            if (behind)
+
+            // Off to the side or behind, the projection blows up or mirrors. There the marker slides along the border
+            // by heading instead: right edge at 90 degrees, bottom right corner at 135, bottom centre straight behind.
+            Vector3 local = cam.transform.InverseTransformPoint(world);
+            float minZ = 0.3f * Mathf.Sqrt(local.x * local.x + local.z * local.z);
+            bool projected = local.z > minZ && local.z > 0.05f;
+            if (!projected)
             {
-                // Behind the camera the projection is mirrored; push it to the bottom / side the player should turn to.
-                x = -x;
-                y = -Mathf.Abs(y) - halfH;
+                float turn = Mathf.DeltaAngle(G.Player.YawDeg, HudUtil.Bearing(G.Player.Position, target.standPoint));
+                float off = Mathf.Abs(turn);
+                float focal = halfH / Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                x = Mathf.Sign(turn) * rect.width * Mathf.Min(1f, Mathf.Min(off / 40f, (180f - off) / 40f));
+                y = Mathf.Clamp(local.y / Mathf.Max(0.05f, minZ) * focal, -rect.height, rect.height);
+                y = Mathf.Lerp(y, -rect.height, Mathf.Clamp01((off - 90f) / 45f));
             }
 
             float left = -halfW + marginSide, right = halfW - marginSide;
             float bottom = -halfH + marginBottom, top = halfH - marginTop;
-            bool inside = !behind && x >= left && x <= right && y >= bottom && y <= top;
-            float angle = 0f;   // arrow points down at the refuge
+            bool inside = projected && x >= left && x <= right && y >= bottom && y <= top;
+            nearCentre = inside && Mathf.Abs(x) < 160f && Mathf.Abs(y) < 130f;
+            float angle = 0f;   // on screen: the arrow points down at the refuge
             if (!inside)
             {
-                // Straight up the screen under the compass (a tower deck seen from its foot) only clamps the height.
                 float cx = Mathf.Clamp(x, left, right);
                 float cy = Mathf.Clamp(y, bottom, top);
                 float dx = x - cx, dy = y - cy;

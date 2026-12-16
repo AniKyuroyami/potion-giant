@@ -12,5 +12,19 @@ MonoBehaviour:
   m_Script: {fileID: 0}
   m_Name: GameDatabase
   m_EditorClassIdentifier: PotionGiant:PotionGiant:GameDatabase
-  potions: []
-  weather: []
+  potions:
+  - {fileID: 11400000, guid: 7e7b3864d58e3b448a43f5a2b22df99f, type: 2}
+  - {fileID: 11400000, guid: d7324f4f7544ef247b14c3ad6d3e8c9b, type: 2}
+  - {fileID: 11400000, guid: 08501c40651eafb4fa82e7cfc57edc0e, type: 2}
+  - {fileID: 11400000, guid: 28bf4a2302524e444b04ab6ec34701e4, type: 2}
+  - {fileID: 11400000, guid: a05603ac5fa481441823cf4498d50466, type: 2}
+  - {fileID: 11400000, guid: 5173861435351824fb5083f88ade5b5e, type: 2}
+  - {fileID: 11400000, guid: 7fc72d8c898cc3f40af9568a8e7d78ef, type: 2}
+  - {fileID: 11400000, guid: 76aa3c6514426e147bb06b21e8015220, type: 2}
+  weather:
+  - {fileID: 11400000, guid: a00e1b57f74140945908bafc217885b5, type: 2}
+  - {fileID: 11400000, guid: 14778d42067705e4daf1b08c4d2e8f20, type: 2}
+  - {fileID: 11400000, guid: d49a9817c3566564da746074b75a130c, type: 2}
+  - {fileID: 11400000, guid: a986aacb41ddbd248b2b8f32b3955f4b, type: 2}
+  - {fileID: 11400000, guid: b4c992dc700f8544d88505a9f8306fd4, type: 2}
+  - {fileID: 11400000, guid: 478e3b9f919e6d94aa43e37fc828595e, type: 2}
