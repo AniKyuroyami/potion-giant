@@ -9,9 +9,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 4700999dca9e98647a1596444d23acfd, type: 3}
   m_Name: GameDatabase
-  m_EditorClassIdentifier: PotionGiant:PotionGiant:GameDatabase
+  m_EditorClassIdentifier: PotionGiant::PotionGiant.GameDatabase
   potions:
   - {fileID: 11400000, guid: 7e7b3864d58e3b448a43f5a2b22df99f, type: 2}
   - {fileID: 11400000, guid: d7324f4f7544ef247b14c3ad6d3e8c9b, type: 2}

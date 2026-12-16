@@ -9,28 +9,28 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 1dbd75ce1ae6c71438c273358a4d8bef, type: 3}
   m_Name: Weather_Snow
-  m_EditorClassIdentifier: PotionGiant:PotionGiant:WeatherState
-  kind: 0
-  displayName: Clear
-  icon: {fileID: 0}
-  unlockLevel: 1
-  fogColor: {r: 0.7, g: 0.8, b: 0.9, a: 1}
-  lightColor: {r: 1, g: 1, b: 1, a: 1}
-  lightIntensity: 1.2
-  ambientColor: {r: 0.55, g: 0.6, b: 0.68, a: 1}
-  skyColor: {r: 0.45, g: 0.65, b: 0.9, a: 1}
+  m_EditorClassIdentifier: PotionGiant::PotionGiant.WeatherState
+  kind: 5
+  displayName: Snow
+  icon: {fileID: 21300000, guid: 81911058f9500c644ab76adbeee830de, type: 3}
+  unlockLevel: 10
+  fogColor: {r: 0.86, g: 0.9, b: 0.95, a: 1}
+  lightColor: {r: 0.93, g: 0.96, b: 1, a: 1}
+  lightIntensity: 0.95
+  ambientColor: {r: 0.63, g: 0.68, b: 0.77, a: 1}
+  skyColor: {r: 0.8, g: 0.86, b: 0.93, a: 1}
   rain: 0
-  snow: 0
+  snow: 1
   modifiers:
-    visibility: 400
+    visibility: 100
     fireSpreadIntervalMul: 1
-    fireBurnTimeMul: 1
+    fireBurnTimeMul: 0.8
     floodRiseSpeedMul: 1
     lightningRateMul: 1
-    coldFillMul: 1
+    coldFillMul: 1.5
     colourReadRange: 3.4028235e+38
     windSpeed: 0
-    pondsFrozen: 0
+    pondsFrozen: 1
     strayLightning: 0
