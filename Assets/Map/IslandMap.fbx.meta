@@ -37,6 +37,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Giant Belt Leather
+    second: {fileID: 2100000, guid: 69123d7ad5edf6c48aeb95166ba84b36, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Giant Eye
     second: {fileID: 2100000, guid: f0887635a2c664440ba1f63b8bbaa211, type: 2}
   - first:
@@ -52,8 +57,28 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Giant Lining
+    second: {fileID: 2100000, guid: 26005fa0dcbd05d428e7a815ef9b87d8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Mouth
+    second: {fileID: 2100000, guid: 87391800ac5099040bc89578580c24bf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Nails
+    second: {fileID: 2100000, guid: c8a74f36ea227014c9ac7b824c6d6c56, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Giant Robe
     second: {fileID: 2100000, guid: eaec2eb9063f48c43a616b897f948bd1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Giant Robe Trim
+    second: {fileID: 2100000, guid: e88f74fe8314dd04f8f0ace22a8ecbb2, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -62,8 +87,23 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: House Bloom
+    second: {fileID: 2100000, guid: e6a9c92c7f312474ea370a72a194dd33, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: House Dark
     second: {fileID: 2100000, guid: 979e5a2c58a4d0f43b1a0e172cad1ebb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: House Door
+    second: {fileID: 2100000, guid: a839968af29f0944ca6e650e93c90dac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: House Plant
+    second: {fileID: 2100000, guid: 3c5e2230b6ae2784c9d72f9c3573f39e, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -72,8 +112,33 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: House Stone
+    second: {fileID: 2100000, guid: 69fc5f9f0b1cb99428959748dce104f0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: House Timber
+    second: {fileID: 2100000, guid: d42d94a64d1bd1647a6ffdf6f96a8f21, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: House Wall
     second: {fileID: 2100000, guid: 509b4dcf63453764e97e72025c8ea1ed, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: House Window
+    second: {fileID: 2100000, guid: e574a644bcac2e54c94ed6d39e271c22, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Iron
+    second: {fileID: 2100000, guid: b0fe30acac05add4493e231f36b5e4e1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Island Terrain Surface
+    second: {fileID: 2100000, guid: f3bf95cf605f5a94f8c00dfd8865d05d, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -94,6 +159,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Leaves Olive
     second: {fileID: 2100000, guid: e8e3e53b8c59cfa4dae9648b9ce14d6e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lily Flower
+    second: {fileID: 2100000, guid: 31f8c0b2547d98b45bcf0ff9f4b783b0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lily Flower Heart
+    second: {fileID: 2100000, guid: be229f8fa9a0e84458a6230bf2722cc3, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -297,7 +372,7 @@ ModelImporter:
     maxBonesPerVertex: 4
     minBoneWeight: 0.001
     optimizeBones: 1
-    generateMeshLods: 0
+    generateMeshLods: 1
     meshLodGenerationFlags: 0
     maximumMeshLod: -1
     meshOptimizationFlags: -1
