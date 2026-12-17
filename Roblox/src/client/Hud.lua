@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInput = game:GetService("UserInputService")
+local Market = game:GetService("MarketplaceService")
 local Replicated = game:GetService("ReplicatedStorage")
 local Config = require(Replicated.Shared.Config)
 local Map = require(Replicated.Shared.Map)
@@ -55,7 +56,8 @@ local function button(props, parent, fn)
 end
 local function tween(o, t, goal) TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play() end
 local function U(xs, xo, ys, yo) return UDim2.new(xs, xo, ys, yo) end
-local function pick(list) return list[math.random(1, #list)] end
+local function inList(attribute, id) return string.find("," .. (player:GetAttribute(attribute) or "") .. ",", "," .. id .. ",", 1, true) ~= nil end
+local GREY, BUY, OWN, WEAR = Color3.fromRGB(80, 74, 90), Color3.fromRGB(200, 140, 20), Color3.fromRGB(90, 80, 160), Color3.fromRGB(50, 150, 80)
 
 local gui, overlay, hud, ui = nil, nil, nil, {}
 local cards = {}
@@ -119,7 +121,7 @@ local function buildHud()
 	ui.breathBox = frame({Position = U(0, 0, 0, 32), Size = U(1, 0, 0, 26)}, mid, 8)
 	ui.breath = bar(5, 16, Color3.fromRGB(70, 150, 255), ui.breathBox, "BREATH")
 	ui.safe = frame({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 0, 1, -66), Size = U(0, 190, 0, 30), BackgroundColor3 = Color3.fromRGB(20, 90, 50)}, hud, 8)
-	label({Size = U(1, 0, 1, 0), Font = TITLE, TextSize = 17, TextColor3 = SAFE, TextXAlignment = Enum.TextXAlignment.Center, Text = "You are safe here"}, ui.safe)
+	ui.safeText = label({Size = U(1, 0, 1, 0), Font = TITLE, TextSize = 17, TextColor3 = SAFE, TextXAlignment = Enum.TextXAlignment.Center, Text = ""}, ui.safe)
 
 	-- phase banner, bank button
 	ui.banner = frame({AnchorPoint = Vector2.new(0.5, 0), Position = U(0.5, 0, 0, 82), Size = U(0, 330, 0, 62), Visible = false}, hud)
@@ -133,6 +135,7 @@ local function buildHud()
 
 	-- shop key
 	ui.shopKey = button({AnchorPoint = Vector2.new(1, 0), Position = U(1, -14, 0, 148), Size = U(0, 100, 0, 34), TextSize = 17, Text = "SHOP (M)"}, hud, function() Hud.ToggleShop() end)
+	ui.adminKey = button({AnchorPoint = Vector2.new(1, 0), Position = U(1, -122, 0, 148), Size = U(0, 102, 0, 34), TextSize = 17, Text = "ADMIN (P)", BackgroundColor3 = Color3.fromRGB(170, 45, 70), Visible = false}, hud, function() Hud.ToggleAdmin() end)
 
 	-- refuge marker
 	ui.pin = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Size = U(0, 150, 0, 74), BackgroundTransparency = 1, Visible = false}, overlay)
@@ -165,23 +168,112 @@ local function page(title, w, h)
 	return back, p
 end
 
-local function buildPages()
-	local shop, p = page("SHOP", 640, 500)
-	ui.shop, ui.perks = shop, {}
-	ui.shopCoins = label({Position = U(0, 0, 0, 54), Size = U(1, 0, 0, 24), TextSize = 18, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Center, Text = ""}, p)
+-- One card of the shop's grid: name, one line of text, a button.
+local function shopCard(parent, i, title, text, fn)
+	local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+	local f = frame({Position = U(0, 24 + col * 300, 0, row * 108), Size = U(0, 290, 0, 98), BackgroundColor3 = Color3.fromRGB(52, 38, 78), BackgroundTransparency = 0.1}, parent)
+	label({Position = U(0, 12, 0, 8), Size = U(1, -20, 0, 24), Font = TITLE, TextSize = 21, Text = title}, f)
+	label({Position = U(0, 12, 0, 33), Size = U(1, -20, 0, 18), TextSize = 13, TextTransparency = 0.15, Text = text}, f)
+	return button({Position = U(0, 12, 1, -38), Size = U(1, -24, 0, 30), TextSize = 17, Text = ""}, f, fn), f
+end
+
+-- The price Roblox really asks this player (it can differ by country); until it answers, the one from Config.
+local function askPrice(item, kind)
+	if item.id == 0 then return end
+	task.spawn(function()
+		for attempt = 1, 4 do
+			local ok, info = pcall(function() return Market:GetProductInfo(item.id, kind) end)
+			if ok and info then
+				if info.PriceInRobux then item.price = info.PriceInRobux end
+				return
+			end
+			task.wait(attempt * 3)
+		end
+	end)
+end
+
+local TABS = {{"PERKS", "Two perks can be worn at a time"}, {"TRAILS", "Trails are just for looks"},
+	{"PASSES", "Passes are yours forever"}, {"COINS", "You can also earn every coin by surviving"}}
+function Hud.ShopTab(name)
+	for _, t in ipairs(TABS) do
+		local on = t[1] == name
+		ui.tabs[t[1]].Visible = on
+		ui.tabKeys[t[1]].BackgroundColor3 = on and Color3.fromRGB(120, 60, 200) or Color3.fromRGB(58, 46, 82)
+		if on then ui.shopHint.Text = t[1] == "PERKS" and inList("Passes", "ThirdPerk") and "Three perks can be worn at a time" or t[2] end
+	end
+end
+
+local function buildShop()
+	local shop, p = page("SHOP", 640, 560)
+	ui.shop, ui.perks, ui.trails, ui.passes, ui.packs, ui.tabs, ui.tabKeys = shop, {}, {}, {}, {}, {}, {}
+	ui.shopCoins = label({Position = U(0, 0, 0, 50), Size = U(1, 0, 0, 24), TextSize = 18, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Center, Text = ""}, p)
+	for i, t in ipairs(TABS) do
+		ui.tabKeys[t[1]] = button({Position = U(0, 24 + (i - 1) * 149, 0, 80), Size = U(0, 143, 0, 34), TextSize = 18, Text = t[1]}, p, function() Hud.ShopTab(t[1]) end)
+		ui.tabs[t[1]] = new("Frame", {Position = U(0, 0, 0, 126), Size = U(1, 0, 0, 324), BackgroundTransparency = 1, Visible = false}, p)
+	end
 	for i, id in ipairs(Config.PerkOrder) do
 		local perk = Config.Perks[id]
-		local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-		local f = frame({Position = U(0, 24 + col * 300, 0, 92 + row * 108), Size = U(0, 290, 0, 98), BackgroundColor3 = Color3.fromRGB(52, 38, 78), BackgroundTransparency = 0.1}, p)
-		label({Position = U(0, 12, 0, 8), Size = U(1, -20, 0, 24), Font = TITLE, TextSize = 21, Text = perk.name}, f)
-		label({Position = U(0, 12, 0, 33), Size = U(1, -20, 0, 18), TextSize = 14, TextTransparency = 0.15, Text = perk.text}, f)
-		ui.perks[id] = button({Position = U(0, 12, 1, -38), Size = U(1, -24, 0, 30), TextSize = 17, Text = ""}, f, function()
-			local owned = string.find("," .. (player:GetAttribute("Owned") or "") .. ",", "," .. id .. ",", 1, true)
-			action:FireServer(owned and "Equip" or "Buy", id)
-		end)
+		ui.perks[id] = shopCard(ui.tabs.PERKS, i, perk.name, perk.text, function() action:FireServer(inList("Owned", id) and "Equip" or "Buy", id) end)
 	end
-	label({Position = U(0, 0, 1, -76), Size = U(1, 0, 0, 18), TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Text = "Two perks can be worn at a time"}, p)
-	button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 0, 1, -14), Size = U(0, 180, 0, 38), TextSize = 20, Text = "CLOSE"}, p, function() Hud.ToggleShop(false) end)
+	for i, id in ipairs(Config.TrailOrder) do
+		local trail = Config.Trails[id]
+		local b, f = shopCard(ui.tabs.TRAILS, i, trail.name, "", function() action:FireServer("Trail", id) end)
+		local strip = frame({Position = U(0, 12, 0, 38), Size = U(1, -24, 0, 10), BackgroundColor3 = W, BackgroundTransparency = 0}, f, 5)
+		local keys = {}
+		for n, colour in ipairs(trail.colors) do keys[n] = ColorSequenceKeypoint.new((n - 1) / (#trail.colors - 1), colour) end
+		new("UIGradient", {Color = ColorSequence.new(keys)}, strip)
+		ui.trails[id] = b
+	end
+	for i, id in ipairs(Config.PassOrder) do
+		local pass = Config.Passes[id]
+		ui.passes[id] = shopCard(ui.tabs.PASSES, i, pass.name, pass.text, function()
+			if pass.id > 0 and not inList("Passes", id) then Market:PromptGamePassPurchase(player, pass.id) end
+		end)
+		askPrice(pass, Enum.InfoType.GamePass)
+	end
+	for i, pack in ipairs(Config.CoinPacks) do
+		ui.packs[i] = shopCard(ui.tabs.COINS, i, pack.name, pack.text, function()
+			if pack.id > 0 then Market:PromptProductPurchase(player, pack.id) end
+		end)
+		askPrice(pack, Enum.InfoType.Product)
+	end
+	ui.shopHint = label({Position = U(0, 0, 1, -100), Size = U(1, 0, 0, 18), TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Text = ""}, p)
+	button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 0, 1, -20), Size = U(0, 180, 0, 38), TextSize = 20, Text = "CLOSE"}, p, function() Hud.ToggleShop(false) end)
+	Hud.ShopTab("PERKS")
+end
+
+local function buildAdmin()
+	local back, p = page("ADMIN PANEL", 640, 560)
+	ui.admin, ui.adminToggles = back, {}
+	local function send(...) action:FireServer("Admin", ...) end
+	local function head(y, text) label({Position = U(0, 24, 0, y), Size = U(1, -48, 0, 20), Font = TITLE, TextSize = 16, TextColor3 = GOLD, Text = text}, p) end
+	local function key(i, y, text, colour, fn, columns)
+		local w = (592 - (columns - 1) * 8) / columns
+		local col, row = (i - 1) % columns, math.floor((i - 1) / columns)
+		return button({Position = U(0, 24 + col * (w + 8), 0, y + row * 46), Size = U(0, w, 0, 38), TextSize = 16, Text = text, BackgroundColor3 = colour}, p, fn)
+	end
+	head(60, "MAKE THE GIANT THROW")
+	for i, kind in ipairs(Config.Order) do
+		local potion = Config.Potions[kind]
+		key(i, 82, potion.name, potion.color:Lerp(Color3.new(0, 0, 0), 0.4), function() send("Throw", kind) end, 4)
+	end
+	head(182, "WEATHER")
+	for i, kind in ipairs(Config.WeatherOrder) do key(i, 204, string.upper(kind), Color3.fromRGB(60, 90, 150), function() send("Weather", kind) end, 6) end
+	head(258, "YOUR POWERS  (no coins or records until your next run)")
+	for i, t in ipairs({{"God", "GOD MODE"}, {"Fly", "FLY"}, {"Speed", "SPEED"}}) do ui.adminToggles[t[1]] = key(i, 280, t[2], GREY, function() send(t[1]) end, 3) end
+	key(1, 326, "HEAL", Color3.fromRGB(50, 150, 80), function() send("Heal") end, 2)
+	key(2, 326, "TELEPORT TO SAFETY", Color3.fromRGB(50, 150, 80), function() send("Refuge", Hud.Goal) end, 2)
+	head(382, "THE RUN")
+	key(1, 404, "REMOVE ALL POTIONS", Color3.fromRGB(150, 60, 60), function() send("Clear") end, 2)
+	key(2, 404, "SKIP THE BREAK", Color3.fromRGB(150, 60, 60), function() send("Skip") end, 2)
+	label({Position = U(0, 24, 0, 452), Size = U(1, -48, 0, 34), TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center,
+		Text = "Flying: Space goes up, C goes down. Your own potions pay no coins, and the giant only throws what everybody can survive."}, p)
+	button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 0, 1, -20), Size = U(0, 180, 0, 38), TextSize = 20, Text = "CLOSE"}, p, function() Hud.ToggleAdmin(false) end)
+end
+
+local function buildPages()
+	buildShop()
+	buildAdmin()
 
 	local result, r = page("", 560, 420)
 	ui.result, ui.resultTitle = result, r:FindFirstChildOfClass("TextLabel")
@@ -203,7 +295,7 @@ local function buildPages()
 	scaled(m)
 	label({Size = U(1, 0, 0, 78), Font = TITLE, TextSize = 74, TextColor3 = Color3.fromRGB(205, 140, 255), Text = "POTION"}, m)
 	label({Position = U(0, 0, 0, 70), Size = U(1, 0, 0, 78), Font = TITLE, TextSize = 74, TextColor3 = GOLD, Text = "GIANT"}, m)
-	label({Position = U(0, 2, 0, 152), Size = U(1, 0, 0, 50), TextSize = 18, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Text = "He throws potions. The island pays for it.\nWatch the bottle, run for the right refuge."}, m)
+	label({Position = U(0, 2, 0, 152), Size = U(1, 0, 0, 50), TextSize = 18, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Text = "He throws potions. The island pays for it.\nRun for the right refuge, but never hide for long."}, m)
 	ui.play = button({Position = U(0, 0, 0, 220), Size = U(0, 300, 0, 72), BackgroundColor3 = Color3.fromRGB(50, 165, 80), TextSize = 38, Text = "PLAY"}, m, function()
 		action:FireServer("Play")
 		ui.play.Text = "JOINING..."
@@ -241,9 +333,15 @@ end
 -- ---------------------------------------------------------------- small public things
 function Hud.ToggleShop(on)
 	if on == nil then on = not ui.shop.Visible end
-	ui.shop.Visible = on
+	ui.shop.Visible, ui.admin.Visible = on, false
 end
-function Hud.ModalOpen() return ui.shop.Visible or ui.result.Visible or Hud.InMenu end
+function Hud.ToggleAdmin(on)
+	if on == nil then on = not ui.admin.Visible end
+	on = on and inList("Passes", "Admin") and not Hud.InMenu
+	ui.admin.Visible = on
+	if on then ui.shop.Visible = false end
+end
+function Hud.ModalOpen() return ui.shop.Visible or ui.admin.Visible or ui.result.Visible or Hud.InMenu end
 
 local toastN = 0
 function Hud.Toast(text, colour)
@@ -268,21 +366,21 @@ local hurt = 0
 function Hud.Hurt(amount) hurt = math.min(1, math.max(hurt, 0.25 + amount / 90)) end
 
 function Hud.Spawned()
-	ui.result.Visible, ui.shop.Visible, ui.menu.Visible = false, false, false
+	ui.result.Visible, ui.shop.Visible, ui.admin.Visible, ui.menu.Visible = false, false, false, false
 	ui.play.Text, ui.again.Text = "PLAY", "RUN AGAIN"
 	Hud.InMenu = false
 	hud.Visible = true
 	hurt = 0
 end
 
-local CAUSE = {Pit = "You fell into the giant's potion pool.", Sea = "The sea is no way out.", Fall = "You fell."}
+local CAUSE = {Hex = "Hexed in your hiding place.", Pit = "You fell into the giant's potion pool.", Sea = "The sea is no way out.", Fall = "You fell."}
 function Hud.Result(r)
 	local p = r.kind and Config.Potions[r.kind]
 	ui.resultTitle.Text = r.record and "NEW RECORD!" or "WAVE " .. r.wave
 	local l = ui.resultLines
 	l[1].Text = p and ("Killed by " .. string.lower(p.name)) or CAUSE[r.kind or "Fall"] or "You died."
 	l[1].TextColor3 = p and p.color:Lerp(W, 0.35) or W
-	l[2].Text = p and p.tip or "Keep to the ground between the pit and the beach."
+	l[2].Text = p and p.tip or r.kind == "Hex" and "No spot is safe for long. Leave when a potion is over, before the giant notices you." or "Keep to the ground between the pit and the beach."
 	l[3].Text = r.potions .. (r.potions == 1 and " potion" or " potions") .. " survived, best wave " .. r.best
 	l[4].Text, l[4].TextColor3 = "Coins kept: " .. r.kept .. "     lost: " .. r.lost, GOLD
 	l[6].Text = ""
@@ -328,26 +426,8 @@ local function safeFrom(kind, env)
 	return env.circle or (state:GetAttribute("Quake") ~= "" and state:GetAttribute("Quake") ~= env.region)
 end
 
-local beacon
-local function guide(env, threats)
-	local best, cost
-	for _, t in ipairs(threats) do
-		if not safeFrom(t.kind, env) then
-			for _, r in ipairs(Map.Refuges) do
-				if Planner.Protects(r.kind, t.kind) then
-					local d = Map.Flat(env.feet, r.pos) + (t.left or 0) * 2
-					for _, o in ipairs(threats) do
-						if o ~= t and not Planner.Survives(r, o.kind) then d = d + 250 end
-					end
-					if not cost or d < cost then best, cost = r, d end
-				end
-			end
-		end
-	end
-	return best
-end
-
-local function placePin(r, env)
+local beacon, heading
+local function placePin(r, env, wait)
 	local goal = r.pos + Vector3.new(0, 6, 0)
 	local v, on = camera:WorldToViewportPoint(goal)
 	local size = camera.ViewportSize
@@ -358,7 +438,7 @@ local function placePin(r, env)
 	x, y = math.clamp(x, margin, size.X - margin), math.clamp(y, math.min(margin + 150, size.Y * 0.4), size.Y - margin - 30)
 	ui.pin.Position = UDim2.fromOffset(x, y)
 	ui.pinArrow.Text = inside and "v" or (x < size.X / 2 and "<" or ">")
-	ui.pinName.Text = Config.RefugeNames[r.kind]
+	ui.pinName.Text = (wait > 0 and "NEXT: " or "") .. Config.RefugeNames[r.kind]
 	ui.pinDist.Text = math.floor(Map.Flat(env.feet, r.pos) / 3 + 0.5) .. " m"
 	if not beacon then beacon = Fx.Part(Vector3.new(260, 5, 5), CFrame.new(0, -900, 0), SAFE, Enum.Material.Neon, 0.72, Enum.PartType.Cylinder) end
 	local far = Map.Flat(env.feet, r.pos) > 45
@@ -368,7 +448,9 @@ end
 local function setBar(f, v) f.Size = U(math.clamp(v, 0, 1), 0, 1, 0) end
 
 -- env: {feet, head, roof, circle, fire, region, health, stamina} or nil while dead; telling: the raised bottle's node
-function Hud.Step(dt, now, env)
+-- Ten times a second: what to show. Every frame (Hud.Step below): where it is on the screen.
+local seen = {wait = 0}
+local function think(now, env)
 	local phase, left = state:GetAttribute("Phase"), math.max(0, (state:GetAttribute("PhaseEnds") or 0) - now)
 	local unbanked = player:GetAttribute("Unbanked") or 0
 	ui.wave.Text = "WAVE " .. math.max(1, state:GetAttribute("Wave") or 1)
@@ -419,16 +501,82 @@ function Hud.Step(dt, now, env)
 				c.time.Text = math.ceil(ends - now) .. " s"
 				setBar(c.bar, (ends - now) / (ends - land))
 			end
-			if not hidden then threats[#threats + 1] = {kind = c.kind, left = math.max(0, land - now)} end
+			if not hidden then threats[#threats + 1] = {type = c.kind, landsIn = land - now, endsIn = ends - now, target = target} end
 		end
 	end
 
 	-- refuge marker and "safe" tag
-	local goal = env and guide(env, threats)
+	local hexes = {}
+	for _, node in ipairs(state.Hexes:GetChildren()) do
+		if node:GetAttribute("Pos") then
+			hexes[#hexes + 1] = {pos = node:GetAttribute("Pos"), startAt = node:GetAttribute("StartAt"), liveAt = node:GetAttribute("LiveAt"), endAt = node:GetAttribute("EndAt")}
+		end
+	end
+	Planner.Hexes = hexes
+	local goal, wait = nil, 0
+	if env then
+		local rules = Config.Weather[state:GetAttribute("Weather")] or Config.Weather.Clear
+		goal, wait = Planner.Guide({pos = env.feet, intensity = Config.Intensity(state:GetAttribute("Wave") or 1), cold = rules.cold, flood = rules.flood, threats = threats, goal = heading},
+			function(kind) return safeFrom(kind, env) end)
+	end
+	heading = goal
 	Hud.Goal = goal and goal.pos or Hud.Goal
 	ui.pin.Visible = goal ~= nil and not ui.result.Visible
-	ui.safe.Visible = env ~= nil and #threats > 0 and goal == nil
-	if goal then placePin(goal, env) elseif beacon then beacon.CFrame = CFrame.new(0, -900, 0) end
+	ui.safe.Visible = env ~= nil and #threats > 0 and (goal == nil or wait > 0)
+	ui.safeText.Text = wait > 0 and "Wait here: " .. math.ceil(wait) .. " s" or "You are safe here"
+	local hex = env and Planner.HexAt(env.feet)
+	if hex then
+		local live = hex.liveAt and hex.liveAt - now
+		ui.safe.Visible = true
+		ui.safeText.Text = not live and "The giant noticed you: move on soon" or live > 0 and "HEX IN " .. math.ceil(live) .. " s: GET OUT" or "HEXED GROUND: GET OUT"
+	end
+	ui.safe.Size = U(0, hex and 330 or 190, 0, 30)
+	ui.safe.BackgroundColor3 = not hex and Color3.fromRGB(20, 90, 50) or hex.liveAt and Color3.fromRGB(120, 20, 110) or Color3.fromRGB(110, 80, 10)
+	ui.safeText.TextColor3 = not hex and SAFE or hex.liveAt and Color3.fromRGB(255, 170, 245) or GOLD
+	seen.wait, seen.danger = wait, danger
+
+	if ui.shop.Visible then
+		ui.shopCoins.Text = (player:GetAttribute("Coins") or 0) .. " coins banked"
+		local coins = player:GetAttribute("Coins") or 0
+		local function paint(b, has, on, price)
+			b.Text = on and "WEARING (tap to take off)" or has and "WEAR" or ("BUY  " .. price)
+			b.BackgroundColor3 = on and WEAR or has and OWN or coins >= price and BUY or GREY
+		end
+		for id, b in pairs(ui.perks) do paint(b, inList("Owned", id), inList("Equipped", id), Config.Perks[id].price) end
+		for id, b in pairs(ui.trails) do paint(b, inList("Trails", id), player:GetAttribute("Trail") == id, Config.Trails[id].price) end
+		for id, b in pairs(ui.passes) do
+			local has, pass = inList("Passes", id), Config.Passes[id]
+			b.Text = has and "OWNED" or pass.id == 0 and "SOON" or pass.price .. " ROBUX"
+			b.BackgroundColor3 = has and WEAR or pass.id == 0 and GREY or BUY
+		end
+		for i, b in ipairs(ui.packs) do
+			local pack = Config.CoinPacks[i]
+			b.Text = pack.id == 0 and "SOON" or pack.price .. " ROBUX"
+			b.BackgroundColor3 = pack.id == 0 and GREY or BUY
+		end
+	end
+	local admin = inList("Passes", "Admin")
+	ui.adminKey.Visible = admin
+	if not admin then ui.admin.Visible = false end
+	for id, b in pairs(ui.adminToggles) do
+		b.BackgroundColor3 = player:GetAttribute("Admin" .. id) and WEAR or GREY
+	end
+	if Hud.InMenu then
+		ui.menuStats.Text = "Level " .. (player:GetAttribute("Level") or 1) .. "     Best wave " .. (player:GetAttribute("Best") or 0) .. "     Coins " .. (player:GetAttribute("Coins") or 0) ..
+			"\nShift: sprint     M: shop     B: bank coins"
+	end
+	if not env and not Hud.InMenu and phase ~= "Over" and phase ~= "Lobby" and ui.result.Visible then ui.again.Text = ui.again.Text == "GET READY..." and "BACK NEXT BREAK" or ui.again.Text end
+end
+
+local since = 1
+function Hud.Step(dt, now, env)
+	since = since + dt
+	if since >= 0.1 or (env ~= nil) ~= seen.alive then
+		since, seen.alive = 0, env ~= nil
+		think(now, env)
+	end
+	local danger = seen.danger
+	if heading and env then placePin(heading, env, seen.wait) elseif beacon then beacon.CFrame = CFrame.new(0, -900, 0) end
 
 	-- compass
 	local look = camera.CFrame.LookVector
@@ -457,22 +605,6 @@ function Hud.Step(dt, now, env)
 	local low = env and health < 30 and (0.25 + 0.2 * math.sin(now * 6)) * (1 - health / 30) or 0
 	for _, f in ipairs(ui.red) do f.BackgroundTransparency = 1 - math.min(0.75, math.max(hurt * 0.7, low)) end
 	for _, f in ipairs(ui.white) do f.BackgroundTransparency = 1 - cold * 0.6 end
-
-	if ui.shop.Visible then
-		ui.shopCoins.Text = (player:GetAttribute("Coins") or 0) .. " coins banked"
-		local owned, worn = "," .. (player:GetAttribute("Owned") or "") .. ",", "," .. (player:GetAttribute("Equipped") or "") .. ","
-		for id, b in pairs(ui.perks) do
-			local has, on = string.find(owned, "," .. id .. ",", 1, true), string.find(worn, "," .. id .. ",", 1, true)
-			local price = Config.Perks[id].price
-			b.Text = on and "WEARING (tap to take off)" or has and "WEAR" or ("BUY  " .. price)
-			b.BackgroundColor3 = on and Color3.fromRGB(50, 150, 80) or has and Color3.fromRGB(90, 80, 160) or (player:GetAttribute("Coins") or 0) >= price and Color3.fromRGB(200, 140, 20) or Color3.fromRGB(80, 74, 90)
-		end
-	end
-	if Hud.InMenu then
-		ui.menuStats.Text = "Level " .. (player:GetAttribute("Level") or 1) .. "     Best wave " .. (player:GetAttribute("Best") or 0) .. "     Coins " .. (player:GetAttribute("Coins") or 0) ..
-			"\nShift: sprint     M: shop     B: bank coins"
-	end
-	if not env and not Hud.InMenu and phase ~= "Over" and phase ~= "Lobby" and ui.result.Visible then ui.again.Text = ui.again.Text == "GET READY..." and "BACK NEXT BREAK" or ui.again.Text end
 end
 
 return Hud

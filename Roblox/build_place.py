@@ -56,6 +56,7 @@ def flag(n, v):
 class G:
     """Collects the parts of one model. o, R, s: where the model stands (Blender metres)."""
     count = 0
+    shade = 16          # square studs a part must show to throw a shadow
 
     def __init__(self, o=(0, 0, 0), R=I3, s=1.0):
         self.o, self.R, self.s, self.x = np.array(o, float), R, s, []
@@ -73,7 +74,10 @@ class G:
         elif shape == 'wedge':
             cls, sh = 'WedgePart', None
         r, g, bl = col
+        big = sorted(dim, reverse=True)
+        shadow = shadow and t < .3 and big[0] * big[1] >= self.shade        # a small thing's shadow costs as much as a house's
         pr = (flag('Anchored', True) + flag('CanCollide', collide) + (flag('CastShadow', False) if not shadow else '') +
+              flag('CanTouch', False) + (flag('CanQuery', False) if not collide else '') +
               ('<float name="Transparency">%g</float>' % t if t else '') + ('<float name="Reflectance">%g</float>' % refl if refl else '') +
               '<Color3uint8 name="Color3uint8">%d</Color3uint8><token name="Material">%d</token>' % (0xFF000000 | r << 16 | g << 8 | bl, MAT[mat]) +
               ('<token name="shape">%d</token>' % sh if sh is not None else '') +
@@ -142,16 +146,16 @@ def house(g):
         g.box(c, s, wall, 'Plaster')
 
     def b(c, s, R=I3):
-        g.box(c, s, DARKWOOD, 'Wood', R=R, **NC)
+        g.box(c, s, DARKWOOD, 'Wood', R=R, shadow=False, **NC)        # flat on the wall: the wall's shadow covers it
     w((0, 2.85, 2.25), (7, .3, 4.5))
     w((-3.35, 0, 2.25), (.3, 5.4, 4.5))
     w((3.35, 0, 2.25), (.3, 5.4, 4.5))
     w((-2.15, -2.85, 2.25), (2.7, .3, 4.5))
     w((2.15, -2.85, 2.25), (2.7, .3, 4.5))
     w((0, -2.85, 3.5), (1.6, .3, 2))
-    g.box((0, 0, 4.4), (7, 6, .2), WOOD, 'WoodPlanks')
+    g.box((0, 0, 4.4), (7, 6, .2), WOOD, 'WoodPlanks', shadow=False)
     for x, y, sx, sy in ((0, 2.95, 7.2, .35), (-3.45, 0, .35, 6), (3.45, 0, .35, 6), (-2.2, -2.95, 2.75, .35), (2.2, -2.95, 2.75, .35)):
-        g.box((x, y, .1), (sx, sy, 1.2), STONE, 'Cobblestone')
+        g.box((x, y, .1), (sx, sy, 1.2), STONE, 'Cobblestone', shadow=False)
     for x in (-3.45, 3.45):
         for y in (-2.95, 2.95):
             b((x, y, 2.3), (.38, .38, 4.6))
@@ -168,7 +172,7 @@ def house(g):
     glow = rgb((1, .86, .50))
 
     def window(c):
-        g.box(c, (1.35, .42, 1.45), DARKWOOD, 'Wood', **NC)
+        g.box(c, (1.35, .42, 1.45), DARKWOOD, 'Wood', shadow=False, **NC)
         g.box(c, (1.08, .48, 1.18), glow, 'Neon', collide=False, t=.12, shadow=False)
         g.box(c, (.1, .54, 1.2), DARKWOOD, 'Wood', **NC)
         g.box(c, (1.1, .54, .1), DARKWOOD, 'Wood', **NC)
@@ -184,7 +188,7 @@ def house(g):
     for s in (-1, 1):
         mid = (half + over) / 2
         g.box((0, s * mid, 4.55 + h - h / half * mid + .16), (8.3, length + .2, .28), roof, 'ClayRoofTiles', R=rot('X', -s * ang))
-    g.box((0, 0, 4.55 + h + .3), (8.4, .5, .3), rgb((.40, .16, .11)), 'ClayRoofTiles')
+    g.box((0, 0, 4.55 + h + .3), (8.4, .5, .3), rgb((.40, .16, .11)), 'ClayRoofTiles', shadow=False)
     for x in (-3.35, 3.35):
         g.gable((x, 0, 4.5), 6, h, .28, wall, 'Plaster')
         b((x, 0, 6), (.34, .24, 2.9))
@@ -234,7 +238,7 @@ def leafy(g):
         d, z, r = rng.uniform(1.3, 1.9), h + rng.uniform(.1, 1.0), rng.uniform(1.5, 2.0)
         x, y = math.cos(a), math.sin(a)
         g.rod(top, (top[0] + x * d * .8, top[1] + y * d * .8, z), .17, bark, 'Wood', **NC)
-        g.ell((top[0] + x * d, top[1] + y * d, z + .3), (2 * r, 2 * r, 1.7 * r), rgb(base, rng.uniform(.86, 1.1)), 'LeafyGrass', R=rot('Z', rng.uniform(0, 90)), name='Leaf', **NC)
+        g.ell((top[0] + x * d, top[1] + y * d, z + .3), (2 * r, 2 * r, 1.7 * r), rgb(base, rng.uniform(.86, 1.1)), 'LeafyGrass', R=rot('Z', rng.uniform(0, 90)), name='Leaf', shadow=i % 2 == 0, **NC)
     g.ell((top[0], top[1], h + 1.7), (4.2, 4.2, 3.4), rgb(base, 1.14), 'LeafyGrass', name='Leaf', **NC)
 
 
@@ -248,7 +252,7 @@ def pine(g):
         z, r, t = h * (.17 + .80 * u), 2.7 * (1 - u) ** .9 + .35, h * .80 / n
         for j, (k, q) in enumerate(((1.0, .0), (.68, .36), (.38, .70))):
             g.cyl((0, 0, z + t * (q + .2)), r * k, t * .42, rgb(col, .86 + .12 * j + .1 * u), 'LeafyGrass',
-                  R=rot('X', rng.uniform(-3, 3)) @ rot('Y', rng.uniform(-3, 3)), name='Leaf', **NC)
+                  R=rot('X', rng.uniform(-3, 3)) @ rot('Y', rng.uniform(-3, 3)), name='Leaf', shadow=j == 0, **NC)       # the widest disc's shadow hides the others
     g.cyl((0, 0, h * 1.02), .16, h * .1, rgb(col, 1.1), 'LeafyGrass', name='Leaf', **NC)
 
 
@@ -319,6 +323,7 @@ def fist(g, c, d, grip):
 
 def giant():
     g = G()
+    g.shade = 90        # he moves all the time: only his big shapes throw a shadow
     for k in range(22):                                                                  # robe pleats around a solid core
         a = 2 * math.pi * k / 22
         c, s = math.cos(a), math.sin(a)
@@ -392,10 +397,12 @@ def giant():
         bottle(g, (10.9 * math.cos(a), 10.9 * math.sin(a), 10.2), 1.25, rgb(col))
     body = ''.join(g.x)
     g = G()
+    g.shade = 90        # he moves all the time: only his big shapes throw a shadow
     d = sleeve(g, [(-5.5, 0, 26.5), (-11.5, -1.5, 29.5), (-14.5, -3.5, 35.6), (-15, -4.5, 39.2)], [3.1, 2.7, 2.3, 2.05])
     fist(g, (-15, -4.8, 41.4), d, (-15, -5.2, 46))
     arm = ''.join(g.x)
     g = G()
+    g.shade = 90        # he moves all the time: only his big shapes throw a shadow
     bottle(g, (-15, -5.2, 46), 3.2, rgb((.90, .10, .08)))
     return item('Model', 'Giant', '', item('Folder', 'Body', '', body) + item('Folder', 'Arm', '', arm) + item('Folder', 'Bottle', '', ''.join(g.x)))
 
@@ -527,7 +534,7 @@ lighting = item(
     'Lighting', 'Lighting',
     col3('Ambient', (.42, .46, .54)) + col3('OutdoorAmbient', (.50, .55, .64)) + num('Brightness', 2.6) + flag('GlobalShadows', True) +
     '<string name="TimeOfDay">14:20:00</string>' + num('EnvironmentDiffuseScale', .6) + num('EnvironmentSpecularScale', .6) + num('GeographicLatitude', 28) +
-    '<token name="Technology">4</token>',
+    '<token name="Technology">3</token>' + flag('PrioritizeLightingQuality', False),
     item('Sky', 'Sky', flag('CelestialBodiesShown', True)) +
     item('Atmosphere', 'Atmosphere', num('Density', .28) + num('Offset', .1) + col3('Color', (.78, .84, .92)) + col3('Decay', (.55, .66, .82)) + num('Glare', .2) + num('Haze', 1.2)) +
     item('BloomEffect', 'Bloom', num('Intensity', .55) + num('Size', 28) + num('Threshold', 1.6)) +

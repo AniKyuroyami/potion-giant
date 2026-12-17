@@ -11,6 +11,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Map = require(Shared:WaitForChild("Map"))
 local state = Replicated:WaitForChild("State")
 state:WaitForChild("Potions")
+state:WaitForChild("Hexes")
 local fxEvent, action = Replicated:WaitForChild("Fx"), Replicated:WaitForChild("Action")
 local Giant = require(script:WaitForChild("Giant"))
 local Sky = require(script:WaitForChild("Sky"))
@@ -77,8 +78,40 @@ UserInput.InputBegan:Connect(function(input, typing)
 	if typing then return end
 	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.ButtonY then action:FireServer("Bank")
 	elseif input.KeyCode == Enum.KeyCode.M then Hud.ToggleShop()
+	elseif input.KeyCode == Enum.KeyCode.P then Hud.ToggleAdmin()
 	elseif (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA) and Hud.InMenu and player:GetAttribute("Loaded") then action:FireServer("Play") end
 end)
+
+-- A gold [VIP] in front of what VIP players write.
+game:GetService("TextChatService").OnIncomingMessage = function(message)
+	local from = message.TextSource and Players:GetPlayerByUserId(message.TextSource.UserId)
+	if not from or not string.find("," .. (from:GetAttribute("Passes") or "") .. ",", ",VIP,", 1, true) then return nil end
+	local look = Instance.new("TextChatMessageProperties")
+	look.PrefixText = '<font color="#FFD250"><b>[VIP]</b></font> ' .. message.PrefixText
+	return look
+end
+
+-- Flying, for the admin panel. A LinearVelocity carries him; the server decides who may (AdminFly).
+local flight, lift, jumpHeld = nil, nil, 0
+UserInput.JumpRequest:Connect(function() jumpHeld = os.clock() end)
+local function fly(on)
+	if not on then
+		if flight then
+			flight:Destroy()
+			lift:Destroy()
+			flight, lift = nil, nil
+		end
+		return
+	end
+	if not flight or flight.Parent ~= root then
+		if flight then fly(false) end
+		lift, flight = Instance.new("Attachment"), Instance.new("LinearVelocity")
+		lift.Parent = root
+		flight.Attachment0, flight.MaxForce, flight.RelativeTo, flight.Parent = lift, math.huge, Enum.ActuatorRelativeTo.World, root
+	end
+	local up = (os.clock() - jumpHeld < 0.12 or UserInput:IsKeyDown(Enum.KeyCode.Space)) and 1 or UserInput:IsKeyDown(Enum.KeyCode.C) and -1 or 0
+	flight.VectorVelocity = hum.MoveDirection * Config.FLY + Vector3.new(0, up * Config.FLY * 0.7, 0)
+end
 
 -- Test keys, in Studio only (see the end of ServerScriptService.Main).
 if RunService:IsStudio() then
@@ -117,19 +150,24 @@ end)
 local roofParams = RaycastParams.new()
 roofParams.FilterType = Enum.RaycastFilterType.Include
 roofParams.RespectCanCollide = true
+local roofIsland
 local function roofOver(p)
 	local island = workspace:FindFirstChild("Island")
 	if not island then return false end
-	roofParams.FilterDescendantsInstances = {island}
+	if island ~= roofIsland then
+		roofIsland = island
+		roofParams.FilterDescendantsInstances = {island}
+	end
 	return workspace:Raycast(p, Vector3.new(0, 24, 0), roofParams) ~= nil
 end
 
-local roofed, camRoof, slow = false, false, 1
+local roofed, camRoof, circled, slow = false, false, false, 1
 local lastHealth = 100
 local started = os.clock()
 
 RunService:BindToRenderStep("PotionGiant", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
+	Fx.StepQuality(dt)
 	local now = workspace:GetServerTimeNow()
 	local rules = Config.Weather[state:GetAttribute("Weather")] or Config.Weather.Clear
 	local cam = camera.CFrame.Position
@@ -140,6 +178,8 @@ RunService:BindToRenderStep("PotionGiant", Enum.RenderPriority.Camera.Value + 1,
 		slow = 0
 		camRoof = roofOver(cam)
 		roofed = alive() and roofOver(head.Position) or false
+		circled = false
+		if alive() then for _, r in ipairs(Map.Refuges) do if r.kind == "Circle" and Map.Flat(r.pos, root.Position) < 27 then circled = true end end end
 	end
 
 	if alive() then
@@ -156,14 +196,16 @@ RunService:BindToRenderStep("PotionGiant", Enum.RenderPriority.Camera.Value + 1,
 		end
 		local speed = sprinting and Config.SPRINT or Config.WALK
 		if depth > 3.6 then speed = speed * 0.5 elseif depth > 1.5 then speed = speed * 0.8 end
-		hum.WalkSpeed = speed
+		hum.WalkSpeed = speed * (player:GetAttribute("AdminSpeed") and Config.ADMIN_SPEED or 1)
+		local flying = player:GetAttribute("AdminFly") == true
+		fly(flying)
 
 		-- Ice closed over somebody standing in a pond: lift him onto it.
 		if (state:GetAttribute("Blizzard") or rules.frozen) and Fx.WaterLevel() < 0.5 and feet.Y < -0.2 and feet.Y > -14 and Map.Radius(feet) > Map.ROAD then
 			root.CFrame = root.CFrame + Vector3.new(0, 0.6 - feet.Y, 0)
 		end
 		-- Wind and the tornado's pull, only out in the open.
-		if not roofed then
+		if not roofed and not flying then
 			local push = Vector3.zero
 			if rules.wind > 0 then
 				local gust = rules.wind * (0.7 + 0.5 * math.sin(now * 0.8)) * (Map.RegionAt(feet) == "Cliffs" and 2 or 1)
@@ -177,8 +219,7 @@ RunService:BindToRenderStep("PotionGiant", Enum.RenderPriority.Camera.Value + 1,
 			end
 			if push.Magnitude > 0.05 then root.CFrame = root.CFrame + push * dt end
 		end
-		env = {feet = feet, head = head.Position, roof = roofed, region = Map.RegionAt(feet), health = hum.Health, stamina = stamina, circle = false, fire = false}
-		for _, r in ipairs(Map.Refuges) do if r.kind == "Circle" and Map.Flat(r.pos, feet) < 27 then env.circle = true end end
+		env = {feet = feet, head = head.Position, roof = roofed, region = Map.RegionAt(feet), health = hum.Health, stamina = stamina, circle = circled, fire = false}
 		if hum.Health < lastHealth - 0.2 then Hud.Hurt((lastHealth - hum.Health) * 2) end
 		env.fire = hum.Health < lastHealth - 0.2
 		lastHealth = hum.Health

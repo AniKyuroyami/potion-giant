@@ -14,6 +14,7 @@ local camera = workspace.CurrentCamera
 local M = Enum.Material
 local state, Giant, Sky
 Fx.Shake = 0
+Fx.Quality = 1           -- 1 on a fast device, down to 0.3 on one that struggles (see Fx.StepQuality)
 
 -- ---------------------------------------------------------------- helpers
 local function part(size, cf, colour, material, t, shape)
@@ -45,6 +46,21 @@ local function fade(p, seconds, goal)
 	Debris:AddItem(p, seconds + 0.05)
 end
 
+-- Puffs and ring pieces live for a second and come by the hundred, so they are lent out and taken back, never destroyed.
+local BALL, BLOCK = Enum.PartType.Ball, Enum.PartType.Block
+local spare, AWAY = {[BALL] = {}, [BLOCK] = {}}, CFrame.new(0, -600, 0)
+local function borrow(size, cf, colour, material, t, shape)
+	local p = table.remove(spare[shape])
+	if not p then return part(size, cf, colour, material, t, shape) end
+	p.Size, p.Color, p.Material, p.Transparency, p.CFrame = size, colour, material, t, cf
+	return p
+end
+local function giveBack(p, shape)
+	p.Transparency, p.CFrame = 1, AWAY
+	local list = spare[shape]
+	list[#list + 1] = p
+end
+
 function Fx.Sound(name, volume, pitch, pos, reach)
 	local s = Instance.new("Sound")
 	s.SoundId, s.Volume, s.PlaybackSpeed = Config.Sounds[name], volume or 0.6, pitch or 1
@@ -65,27 +81,37 @@ function Fx.AddShake(amount, pos, reach)
 end
 
 -- Round toon puffs that swell and fade.
+local puffs = 0
 function Fx.Puff(pos, count, size, colour, life, spread)
-	for _ = 1, count do
+	local far = (camera.CFrame.Position - pos).Magnitude
+	if far > 1000 then return end
+	count = math.max(1, math.floor(count * Fx.Quality * (far > 350 and 0.6 or 1) + 0.5))
+	for _ = 1, math.min(count, math.floor(170 * Fx.Quality) - puffs) do
 		local s = size * rng:NextNumber(0.6, 1.2)
 		local a, d = rng:NextNumber(0, 6.283), (spread or size) * rng:NextNumber(0.1, 1)
-		local p = part(Vector3.new(s, s, s) * 0.35, CFrame.new(pos + Vector3.new(math.cos(a) * d * 0.4, s * 0.2, math.sin(a) * d * 0.4)), colour:Lerp(Color3.new(1, 1, 1), rng:NextNumber(0, 0.18)), M.SmoothPlastic, 0.25, Enum.PartType.Ball)
-		fade(p, life * rng:NextNumber(0.7, 1.1), {Size = Vector3.new(s, s, s), CFrame = CFrame.new(pos + Vector3.new(math.cos(a) * d, s * 0.5 + rng:NextNumber(0.5, 1.4) * size * 0.5, math.sin(a) * d))})
+		local p = borrow(Vector3.new(s, s, s) * 0.35, CFrame.new(pos + Vector3.new(math.cos(a) * d * 0.4, s * 0.2, math.sin(a) * d * 0.4)), colour:Lerp(Color3.new(1, 1, 1), rng:NextNumber(0, 0.18)), M.SmoothPlastic, 0.25, Enum.PartType.Ball)
+		local seconds = life * rng:NextNumber(0.7, 1.1)
+		puffs = puffs + 1
+		tween(p, seconds, {Transparency = 1, Size = Vector3.new(s, s, s), CFrame = CFrame.new(pos + Vector3.new(math.cos(a) * d, s * 0.5 + rng:NextNumber(0.5, 1.4) * size * 0.5, math.sin(a) * d))})
+		task.delay(seconds + 0.05, function()
+			puffs = puffs - 1
+			giveBack(p, BALL)
+		end)
 	end
 end
 
 -- A danger circle on the ground that fills up while the warning runs.
 function Fx.Ring(pos, radius, seconds, colour)
 	local rim = {}
-	local n = math.clamp(math.floor(radius * 1.2), 12, 30)
+	local n = math.clamp(math.floor(radius * 1.2 * Fx.Quality), 12, 30)
 	for i = 1, n do
 		local a = i / n * 6.283
 		local x, z = pos.X + math.cos(a) * radius, pos.Z + math.sin(a) * radius
 		local y = math.max(Map.Height(x, z), pos.Y - 6)
 		if pos.Y - y > 5 or y - pos.Y > 5 then y = pos.Y end
-		rim[i] = part(Vector3.new(radius * 6.283 / n * 0.72, 0.5, 0.8), CFrame.new(x, y + 0.5, z) * CFrame.Angles(0, -a + math.pi / 2, 0), colour, M.Neon, 0.05)
-		Debris:AddItem(rim[i], seconds)
+		rim[i] = borrow(Vector3.new(radius * 6.283 / n * 0.72, 0.5, 0.8), CFrame.new(x, y + 0.5, z) * CFrame.Angles(0, -a + math.pi / 2, 0), colour, M.Neon, 0.05, BLOCK)
 	end
+	task.delay(seconds, function() for _, p in ipairs(rim) do giveBack(p, BLOCK) end end)
 	local fill = disc(pos + Vector3.new(0, 0.6, 0), 0.5, 0.5, colour, 0.55)
 	tween(fill, seconds, {Size = Vector3.new(0.5, radius * 2, radius * 2)}, Enum.EasingStyle.Linear)
 	Debris:AddItem(fill, seconds)
@@ -330,9 +356,70 @@ function Fx.WaterLevel() return shown.water end
 function Fx.AcidLevel() return shown.acid end
 function Fx.TornadoPos() return tornado.power > 0.3 and tornado.pos or nil end
 
+-- Watches the frame rate. Below 40 a second there are fewer puffs, drops and glows; they come back when there is room again.
+local mean, waited, calm, patience, warmup = 1 / 60, 0, 0, 20, 12
+function Fx.StepQuality(dt)
+	warmup = warmup - dt
+	if warmup > 0 then return end
+	mean = mean + (dt - mean) * math.min(1, dt * 1.5)
+	waited = waited + dt
+	if waited < 2.5 then return end
+	calm = mean < 1 / 54 and calm + waited or 0
+	waited = 0
+	if mean > 1 / 40 and Fx.Quality > 0.3 then
+		Fx.Quality = math.max(0.3, Fx.Quality - 0.25)
+	elseif calm > patience and Fx.Quality < 1 then
+		Fx.Quality, calm, patience = math.min(1, Fx.Quality + 0.25), 0, math.min(240, patience * 2)      -- no flickering between two levels
+	end
+end
+
 local function smooth(a, b, rate, dt) return a + (b - a) * (1 - math.exp(-rate * dt)) end
 
+-- Hexed hiding places: a circle fills up while the warning runs, then a purple column stands there and smokes.
+local HEX, hexes = Color3.fromRGB(190, 50, 230), {}
+local function stepHexes(dt, now)
+	for node, h in pairs(hexes) do
+		if node.Parent == nil then
+			fade(h.column, 1, {Size = Vector3.new(130, 4, 4)})
+			h.floor:Destroy()
+			hexes[node] = nil
+		end
+	end
+	for _, node in ipairs(state.Hexes:GetChildren()) do
+		local live = node:GetAttribute("StartAt") and node:GetAttribute("LiveAt")
+		local pos = node:GetAttribute("Pos")
+		if live and pos then
+			local h = hexes[node]
+			if not h then
+				local ground = Map.Ground(pos.X, pos.Z)
+				h = {ground = ground, pos = pos}
+				h.column = disc(ground + Vector3.new(0, 55, 0), 28, 130, HEX, 0.93)
+				h.floor = disc(pos + Vector3.new(0, 0.5, 0), 28, 0.6, Color3.fromRGB(105, 30, 150), 1, M.SmoothPlastic)
+				hexes[node] = h
+				if live > now then
+					Fx.Ring(ground, 28, live - now, HEX)
+					Fx.Sound("fall", 0.5, 0.6, pos, 260)
+				end
+			end
+			local on = now >= live
+			if on and not h.on then
+				h.on = true
+				Fx.Puff(h.ground + Vector3.new(0, 4, 0), 14, 12, HEX, 1.4, 28)
+				Fx.Sound("boom", 0.5, 1.5, pos, 320)
+			end
+			h.column.Transparency = on and 0.78 + math.sin(now * 3) * 0.04 or 0.93 - 0.06 * (math.sin(now * 8) + 1)
+			h.floor.Transparency = on and 0.4 + math.sin(now * 3) * 0.08 or 0.85 + math.sin(now * 8) * 0.1
+			if on and rng:NextNumber() < dt * 7 then
+				local a, d = rng:NextNumber(0, 6.283), rng:NextNumber(4, 26)
+				local base = rng:NextNumber() < 0.5 and pos or h.ground
+				Fx.Puff(base + Vector3.new(math.cos(a) * d, 1, math.sin(a) * d), 1, rng:NextNumber(4, 8), HEX, 1.5)
+			end
+		end
+	end
+end
+
 function Fx.StepWorld(dt, now)
+	stepHexes(dt, now)
 	local water = state:GetAttribute("Water") or 0
 	shown.water = smooth(shown.water, water, 8, dt)
 	if shown.water > 0.08 then

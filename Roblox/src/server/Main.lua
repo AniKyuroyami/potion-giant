@@ -8,7 +8,9 @@ local Shared = Replicated:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Map = require(Shared.Map)
 local Planner = require(Shared.Planner)
+local Camp = require(Shared.Camp)
 local Save = require(script.Save)
+local Passes = require(script.Passes)
 local Weather = require(script.Weather)
 local Disasters = require(script.Disasters)
 local Ground = require(script.Ground)
@@ -20,6 +22,8 @@ local now = function() return workspace:GetServerTimeNow() end
 local state = Instance.new("Folder")
 state.Name = "State"
 for k, v in pairs({Phase = "Loading", PhaseEnds = 0, Wave = 0, Water = 0, Acid = -30, AcidRadius = 0, Blizzard = false, Quake = "", AcidCentre = Vector3.zero}) do state:SetAttribute(k, v) end
+local hexFolder = Instance.new("Folder")
+hexFolder.Name, hexFolder.Parent = "Hexes", state
 local potionsFolder = Instance.new("Folder")
 potionsFolder.Name, potionsFolder.Parent = "Potions", state
 local fx = Instance.new("RemoteEvent")
@@ -52,6 +56,9 @@ local function publish(player)
 	player:SetAttribute("Survived", d.survived)
 	player:SetAttribute("Owned", table.concat(d.owned, ","))
 	player:SetAttribute("Equipped", table.concat(d.equipped, ","))
+	player:SetAttribute("Trails", table.concat(d.trails, ","))
+	player:SetAttribute("Trail", d.trail)
+	player:SetAttribute("Passes", Passes.List(player))
 	player:SetAttribute("Unbanked", s.unbanked)
 	player:SetAttribute("Mult", s.mult)
 	player:SetAttribute("Alive", s.alive)
@@ -61,6 +68,8 @@ local function publish(player)
 		stats["Best wave"].Value = d.best
 	end
 end
+
+local forgetCamper = function() end
 
 local function refreshLive()
 	live = {}
@@ -84,7 +93,7 @@ end
 
 local function hurt(t, amount, kind)
 	local s = t.session
-	if not s.alive or os.clock() < s.safeUntil or t.humanoid.Health <= 0 then return end
+	if not s.alive or s.god or os.clock() < s.safeUntil or t.humanoid.Health <= 0 then return end
 	s.lastHit, s.unhurt = kind, false
 	if t.humanoid.Health - amount <= 0.5 then
 		if s.perks.SecondWind and not s.windUsed then
@@ -105,7 +114,7 @@ Disasters.Init(state, fx, {Targets = function() return live end, Hurt = hurt})
 local function died(player)
 	local s, d = sessions[player], Save.Get(player)
 	if not s or not s.alive then return end
-	s.alive = false
+	s.alive, s.ready = false, false         -- he has to ask for the next run himself: no earning while away
 	local kept = math.floor(s.unbanked / 2)
 	local lost = s.unbanked - kept
 	if d then
@@ -122,10 +131,67 @@ local function died(player)
 	task.spawn(Save.Store, player)
 end
 
-local function perksOf(d)
-	local p = {}
-	for _, id in ipairs(d and d.equipped or {}) do p[id] = true end
+local function slots(player) return Config.MAX_EQUIPPED + (Passes.Has(player, "ThirdPerk") and 1 or 0) end
+
+local function perksOf(player)
+	local p, d = {}, Save.Get(player)
+	for n, id in ipairs(d and d.equipped or {}) do if n <= slots(player) then p[id] = true end end
 	return p
+end
+
+-- What others see on a player: the trail he wears and the VIP tag.
+local function dress(player)
+	local c, d = player.Character, Save.Get(player)
+	local root, head = c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChild("Head")
+	if not root or not head or not d then return end
+	for _, n in ipairs({"PGTrail", "PGTrailTop", "PGTrailLow"}) do
+		local old = root:FindFirstChild(n)
+		if old then old:Destroy() end
+	end
+	local look = Config.Trails[d.trail]
+	if look then
+		local top, low, trail = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Trail")
+		top.Name, top.Position, top.Parent = "PGTrailTop", Vector3.new(0, 0.9, 0.4), root
+		low.Name, low.Position, low.Parent = "PGTrailLow", Vector3.new(0, -2.2, 0.4), root
+		local keys = {}
+		for n, colour in ipairs(look.colors) do keys[n] = ColorSequenceKeypoint.new((n - 1) / (#look.colors - 1), colour) end
+		trail.Name, trail.Attachment0, trail.Attachment1 = "PGTrail", top, low
+		trail.Color, trail.Transparency = ColorSequence.new(keys), NumberSequence.new(0.15, 1)
+		trail.Lifetime, trail.LightEmission, trail.FaceCamera, trail.MinLength = 0.9, 0.5, true, 0.1
+		trail.Parent = root
+	end
+	local tag = head:FindFirstChild("PGTag")
+	if tag then tag:Destroy() end
+	if Passes.Has(player, "VIP") then
+		tag = Instance.new("BillboardGui")
+		tag.Name, tag.Size, tag.StudsOffset, tag.MaxDistance = "PGTag", UDim2.new(0, 90, 0, 24), Vector3.new(0, 3.1, 0), 120
+		local text = Instance.new("TextLabel")
+		text.Size, text.BackgroundTransparency, text.Font, text.TextSize = UDim2.fromScale(1, 1), 1, Enum.Font.FredokaOne, 20
+		text.Text, text.TextColor3, text.TextStrokeTransparency = "VIP", Color3.fromRGB(255, 210, 80), 0.3
+		text.Parent = tag
+		tag.Parent = head
+	end
+end
+
+Passes.Init(function(player, bought)
+	local s = sessions[player]
+	if not s then return end
+	s.perks = perksOf(player)
+	publish(player)
+	dress(player)
+	if bought then fx:FireClient(player, "Toast", "Thank you! " .. Config.Passes[bought].name .. " is yours.", Color3.fromRGB(255, 215, 90)) end
+end, function(player, coins)
+	publish(player)
+	fx:FireClient(player, "Toast", "+" .. coins .. " coins. Thank you!", Color3.fromRGB(255, 215, 90))
+end)
+
+local function toVillage(character)
+	local p
+	for try = 1, 12 do
+		p = Map.Point("Village", 150 + rng:NextNumber(-8, 8) + try * 4, rng:NextNumber(-9, 9) * (1 + try / 6))
+		if not Planner.HexAt(p) then break end
+	end
+	character:PivotTo(CFrame.lookAt(p + Vector3.new(0, 4, 0), Vector3.new(0, p.Y + 4, 0)))
 end
 
 local function spawnPlayer(player, newRun)
@@ -141,11 +207,11 @@ local function spawnPlayer(player, newRun)
 		warn("[PG] could not spawn " .. player.Name .. ": " .. tostring(err))
 		return
 	end
-	local a, r = rng:NextNumber(-9, 9), 150 + rng:NextNumber(-8, 8)
-	local p = Map.Point("Village", r, a)
-	c:PivotTo(CFrame.lookAt(p + Vector3.new(0, 4, 0), Vector3.new(0, p.Y + 4, 0)))
+	toVillage(c)
 	hum.WalkSpeed, hum.UseJumpPower, hum.JumpHeight, hum.MaxSlopeAngle = Config.WALK, false, 7.5, 55
-	s.perks = perksOf(Save.Get(player))
+	s.perks = perksOf(player)
+	s.god, s.assisted = false, false
+	for _, n in ipairs({"AdminGod", "AdminFly", "AdminSpeed"}) do player:SetAttribute(n, false) end
 	s.breath, s.safeUntil, s.lastHit, s.record = Config.BREATH, os.clock() + 2, nil, false
 	if newRun or s.fresh then s.unbanked, s.mult, s.potions, s.windUsed, s.fresh = 0, 1, 0, false, false end
 	s.alive = true
@@ -153,6 +219,8 @@ local function spawnPlayer(player, newRun)
 	player:SetAttribute("Breath", 1)
 	hum.Died:Connect(function() died(player) end)
 	publish(player)
+	dress(player)
+	task.spawn(Passes.Refresh, player)
 end
 
 Players.PlayerAdded:Connect(function(player)
@@ -168,17 +236,32 @@ Players.PlayerAdded:Connect(function(player)
 	sessions[player] = {ready = false, alive = false, unbanked = 0, mult = 1, potions = 0, perks = {}, safeUntil = 0, breath = Config.BREATH, fresh = true}
 	publish(player)
 	player:SetAttribute("Loaded", true)
+	if not Save.Safe(player) and not RunService:IsStudio() then
+		fx:FireClient(player, "Toast", "Your save did not load. Rejoin to keep your progress.", Color3.fromRGB(255, 120, 90))
+	end
+	Passes.Refresh(player)
 end)
 Players.PlayerRemoving:Connect(function(player)
 	local s, d = sessions[player], Save.Get(player)
 	if s and d and s.alive then d.coins = d.coins + math.floor(s.unbanked / 2) end      -- leaving counts as dying
+	if s then s.alive = false end
 	sessions[player] = nil
+	forgetCamper(player)
+	Passes.Forget(player)
 	Save.Forget(player)
 end)
 game:BindToClose(function()
 	if RunService:IsStudio() then return end
-	for _, p in ipairs(Players:GetPlayers()) do task.spawn(Save.Store, p) end
-	task.wait(3)
+	local open = 0
+	for _, p in ipairs(Players:GetPlayers()) do
+		open = open + 1
+		task.spawn(function()
+			Save.Store(p, true)
+			open = open - 1
+		end)
+	end
+	local t = os.clock()
+	while open > 0 and os.clock() - t < 25 do task.wait(0.1) end
 end)
 
 -- ---------------------------------------------------------------- what clients may ask for
@@ -204,8 +287,8 @@ action.OnServerEvent:Connect(function(player, what, arg)
 		if not table.find(d.owned, arg) and d.coins >= Config.Perks[arg].price then
 			d.coins = d.coins - Config.Perks[arg].price
 			table.insert(d.owned, arg)
-			if #d.equipped < Config.MAX_EQUIPPED then table.insert(d.equipped, arg) end
-			s.perks = perksOf(d)
+			if #d.equipped < slots(player) then table.insert(d.equipped, arg) end
+			s.perks = perksOf(player)
 			publish(player)
 			task.spawn(Save.Store, player)
 		end
@@ -214,11 +297,22 @@ action.OnServerEvent:Connect(function(player, what, arg)
 		if at then
 			table.remove(d.equipped, at)
 		else
-			if #d.equipped >= Config.MAX_EQUIPPED then table.remove(d.equipped, 1) end
+			while #d.equipped >= slots(player) do table.remove(d.equipped, 1) end
 			table.insert(d.equipped, arg)
 		end
-		s.perks = perksOf(d)
+		s.perks = perksOf(player)
 		publish(player)
+	elseif what == "Trail" and type(arg) == "string" and Config.Trails[arg] then
+		if table.find(d.trails, arg) then
+			d.trail = d.trail == arg and "" or arg
+		elseif d.coins >= Config.Trails[arg].price then
+			d.coins = d.coins - Config.Trails[arg].price
+			table.insert(d.trails, arg)
+			d.trail = arg
+			task.spawn(Save.Store, player)
+		end
+		publish(player)
+		dress(player)
 	end
 end)
 
@@ -319,8 +413,10 @@ end
 local function pay(t)
 	local s, d = t.session, Save.Get(t.player)
 	if not d then return end
-	local coins = math.floor(10 * wave * s.mult * (Config.IsRage(wave) and 2 or 1) * (s.perks.LuckyCharm and 1.2 or 1) + 0.5)
-	s.unbanked, s.waveCoins, s.potions = s.unbanked + coins, (s.waveCoins or 0) + coins, s.potions + 1
+	s.potions = s.potions + 1
+	if s.assisted then return end            -- admin powers: no coins, levels or records for the rest of this run
+	local coins = math.floor(10 * wave * s.mult * (Config.IsRage(wave) and 2 or 1) * Config.CoinRate(s.perks, Passes.Has(t.player, "VIP"), Passes.Has(t.player, "DoubleCoins")) + 0.5)
+	s.unbanked, s.waveCoins = s.unbanked + coins, (s.waveCoins or 0) + coins
 	local before = Config.Level(d.xp)
 	d.xp, d.survived = d.xp + 1, d.survived + 1
 	local level = Config.Level(d.xp)
@@ -333,7 +429,42 @@ local function pay(t)
 	publish(t.player)
 end
 
+-- ---------------------------------------------------------------- hexed hiding places (see shared/Camp)
+local camp, hexNodes = Camp.New(), {}
+forgetCamper = function(player) Camp.Forget(camp, player) end
+local function stepCamp(dt)
+	local people = {}
+	for _, t in ipairs(live) do if not t.session.god then people[#people + 1] = {id = t.player, situation = situation(t)} end end
+	for _, player in ipairs(Camp.Step(camp, dt, now(), people, phase == "Wave")) do say(Config.Lines.camp, player) end
+	for hex, node in pairs(hexNodes) do
+		if not table.find(camp.hexes, hex) then
+			node:Destroy()
+			hexNodes[hex] = nil
+		end
+	end
+	for _, hex in ipairs(camp.hexes) do
+		local node = hexNodes[hex]
+		if not node then
+			node = Instance.new("Configuration")
+			node.Name = "Hex"
+			node:SetAttribute("Pos", hex.pos)
+			node.Parent = hexFolder
+			hexNodes[hex] = node
+		end
+		if hex.startAt and not node:GetAttribute("StartAt") then
+			node:SetAttribute("LiveAt", hex.liveAt)
+			node:SetAttribute("EndAt", hex.endAt)
+			node:SetAttribute("StartAt", hex.startAt)
+		end
+	end
+	for _, t in ipairs(live) do
+		local hex = Planner.HexAt(t.feet)
+		if hex and hex.liveAt and now() > hex.liveAt then hurt(t, Config.HEX_DPS * dt, "Hex") end
+	end
+end
+
 local function clearPotions()
+	Camp.Clear(camp)
 	for _, p in ipairs(threats) do
 		p.cancelled = true
 		p.node:Destroy()
@@ -358,7 +489,7 @@ local function runWave()
 			if now() > p.endAt + 0.15 then
 				table.remove(threats, n)
 				p.node:Destroy()
-				for _, t in ipairs(live) do pay(t) end
+				if not p.admin then for _, t in ipairs(live) do pay(t) end end
 			end
 		end
 		if thrown >= count and #threats == 0 then return true end
@@ -370,6 +501,10 @@ local function runWave()
 			local plan = Planner.Choose(pool(), used, aim[1], aim[2], aim[3], tell, s, others)
 			if not plan then
 				stuck = stuck + 0.5
+				-- Never short of refuges because of hexes. Somebody still standing in one has to walk out first.
+				local inside = false
+				for _, t in ipairs(live) do if Planner.HexAt(t.feet) then inside = true end end
+				if inside then stuck = math.min(stuck, 2) elseif #threats == 0 and stuck > 2 then Camp.Clear(camp) end
 				nextAt = now() + 0.5
 				if #threats == 0 and stuck > 4 then plan = {type = pool()[1], target = Planner.Aim(s, false, 0, 1), tell = Planner.MAX_TELL_ALONE} end
 			end
@@ -418,7 +553,7 @@ local function waveSurvived()
 				t.player:SetAttribute("ObjectiveDone", true)
 				fx:FireClient(t.player, "Toast", "Bonus objective: +" .. bonus .. " coins", Color3.fromRGB(255, 215, 90))
 			end
-			if wave > d.best then d.best, s.record = wave, true end
+			if wave > d.best and not s.assisted then d.best, s.record = wave, true end
 			publish(t.player)
 		end
 		say(wave == 1 and Config.Lines.first or t.humanoid.Health < 35 and Config.Lines.low or Config.Lines.wave, t.player)
@@ -437,12 +572,17 @@ RunService.Heartbeat:Connect(function(dt)
 	slow = 0
 	Weather.Step()
 	if phase == "Wave" then Disasters.StepStorm(step, intensity) end
+	stepCamp(step)
 	for _, t in ipairs(live) do
 		local s, p = t.session, t.feet
 		local r = Map.Radius(p)
 		if (r < Map.PIT and p.Y < Map.POOL + 0.5) or p.Y < -70 then
-			s.safeUntil, s.windUsed = 0, true
-			hurt(t, 1000, "Pit")
+			if s.god then
+				toVillage(t.player.Character)
+			else
+				s.safeUntil, s.windUsed = 0, true
+				hurt(t, 1000, "Pit")
+			end
 		else
 			if s.regions and r > Map.ROAD then s.regions[Map.RegionAt(p)] = true end
 			if t.head.Position.Y + 0.4 < math.max(Disasters.Water, 0) then
@@ -495,6 +635,73 @@ prepareIsland()
 Ground.Build()
 Weather.Init(state, weatherAllowed)
 
+-- ---------------------------------------------------------------- the admin panel (a pass; see Config.Admin)
+local function adminThrow(kind, t)
+	if phase ~= "Wave" then return "Wait for the next wave" end
+	if now() < tellingUntil then return "The giant's hands are full" end
+	if #threats >= 4 then return "Enough potions for now" end
+	for _, p in ipairs(threats) do if p.type == kind then return Config.Potions[kind].name .. " is already out there" end end
+	-- Fair for everybody, like every other throw: the giant holds the bottle up until each player can make it.
+	local s = situation(t)
+	local target, tell = Planner.Aim(s, false, 0, 1), Config.Tell(wave)
+	for _, l in ipairs(live) do
+		local fair, need = Planner.Evaluate(kind, target, Planner.MAX_TELL_ALONE, l == t and s or situation(l))
+		if not fair then return "Nobody could survive that one right now" end
+		tell = math.max(tell, need)
+	end
+	throw(kind, target, tell).admin = true
+end
+
+local ready = {}          -- [player] = {[command] = os.clock() when it works again}
+Players.PlayerRemoving:Connect(function(player) ready[player], last[player] = nil, nil end)
+action.OnServerEvent:Connect(function(player, what, command, extra)
+	if what ~= "Admin" or type(command) ~= "string" or not Config.Admin[command] then return end
+	local s = sessions[player]
+	if not s or not Passes.Has(player, "Admin") then return end
+	local function tell(text) fx:FireClient(player, "Toast", text, Color3.fromRGB(190, 140, 255)) end
+	local t
+	for _, l in ipairs(live) do if l.player == player then t = l end end
+	if not t then return tell("Join the run first") end
+	ready[player] = ready[player] or {}
+	local wait = (ready[player][command] or 0) - os.clock()
+	if wait > 0 and not Passes.IsOwner(player) then return tell("Ready again in " .. math.ceil(wait) .. " s") end
+	local problem
+	if command == "Throw" then
+		if type(extra) ~= "string" or not Config.Potions[extra] then return end
+		problem = adminThrow(extra, t)
+	elseif command == "Weather" then
+		if type(extra) ~= "string" or not Config.Weather[extra] then return end
+		Weather.Force(extra)
+	elseif command == "Clear" then
+		if phase ~= "Wave" then problem = "Nothing to clear" else clearPotions() end
+	elseif command == "Skip" then
+		if phase == "Calm" or phase == "Countdown" then skip = true else problem = "Only between waves" end
+	else
+		if not s.assisted then
+			s.assisted = true
+			tell("Powers on: no coins or records for the rest of this run")
+		end
+		if command == "God" then
+			s.god = not s.god
+			player:SetAttribute("AdminGod", s.god)
+		elseif command == "Fly" or command == "Speed" then
+			player:SetAttribute("Admin" .. command, not player:GetAttribute("Admin" .. command))
+		elseif command == "Heal" then
+			t.humanoid.Health = t.humanoid.MaxHealth
+		elseif command == "Refuge" then
+			local best, distance
+			local from = typeof(extra) == "Vector3" and extra or t.feet
+			for _, r in ipairs(Map.Refuges) do
+				local d = Map.Flat(r.pos, from)
+				if d == d and (not distance or d < distance) then best, distance = r, d end
+			end
+			if best then player.Character:PivotTo(CFrame.lookAt(best.pos + Vector3.new(0, 4, 0), Vector3.new(0, best.pos.Y + 4, 0))) end
+		end
+	end
+	if problem then return tell(problem) end
+	ready[player][command] = os.clock() + Config.Admin[command]
+end)
+
 -- Test keys, in Studio only (client/Main sends them): 1-8 throw that potion, H the giant waits, G nothing hurts,
 -- R jump to the marked refuge, N next weather, K skip the pause, J clear everything, L 1000 coins.
 if RunService:IsStudio() then
@@ -508,7 +715,6 @@ if RunService:IsStudio() then
 		elseif key == "H" then hold = not hold fx:FireClient(player, "Toast", hold and "TEST: the giant waits" or "TEST: the giant throws again")
 		elseif key == "G" and s then
 			s.god = not s.god
-			s.safeUntil = s.god and math.huge or 0
 			fx:FireClient(player, "Toast", s.god and "TEST: nothing hurts you" or "TEST: everything hurts again")
 		elseif key == "R" and t and typeof(extra) == "Vector3" then player.Character:PivotTo(CFrame.lookAt(extra + Vector3.new(0, 4, 0), Vector3.new(0, extra.Y + 4, 0)))
 		elseif key == "N" then

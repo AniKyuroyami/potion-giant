@@ -47,6 +47,13 @@ function D.Scan(island)
 	end
 end
 
+-- Falling pieces hit the ground and people, not each other: a collapsing street stays cheap.
+pcall(function()
+	local Physics = game:GetService("PhysicsService")
+	Physics:RegisterCollisionGroup("Rubble")
+	Physics:CollisionGroupSetCollidable("Rubble", "Rubble", false)
+end)
+
 local roofParams = RaycastParams.new()
 roofParams.FilterType = Enum.RaycastFilterType.Include
 -- Something solid overhead? Also tells whether it is stone (trees never count as a roof).
@@ -75,21 +82,20 @@ function D.Collapse(model, push)
 	i.gone = true
 	burning[model] = nil
 	dust(i.pos, i.radius + 4)
-	local n = 0
-	for _, part in ipairs(model:GetDescendants()) do
-		if part:IsA("BasePart") then
-			n = n + 1
-			-- Small trim just disappears; the big pieces tumble and sink away.
-			if part.Size.Magnitude < 7 or n > 26 then
-				part:Destroy()
-			else
-				part.CanCollide = true
-				part.Anchored = false
-				local out = part.Position - i.pos
-				part.AssemblyLinearVelocity = Vector3.new(out.X, 0, out.Z) * 0.9 + (push or Vector3.zero) + Vector3.new(0, rng:NextNumber(-4, 8), 0)
-				part.AssemblyAngularVelocity = Vector3.new(rng:NextNumber(-2, 2), rng:NextNumber(-2, 2), rng:NextNumber(-2, 2))
-				Debris:AddItem(part, rng:NextNumber(4, 7))
-			end
+	local pieces = {}
+	for _, part in ipairs(model:GetDescendants()) do if part:IsA("BasePart") then pieces[#pieces + 1] = part end end
+	table.sort(pieces, function(a, b) return a.Size.Magnitude > b.Size.Magnitude end)
+	for n, part in ipairs(pieces) do
+		-- Small trim just disappears; the biggest pieces tumble and sink away.
+		if part.Size.Magnitude < 7 or n > 16 then
+			part:Destroy()
+		else
+			part.CanCollide, part.CastShadow, part.CollisionGroup = true, false, "Rubble"
+			part.Anchored = false
+			local out = part.Position - i.pos
+			part.AssemblyLinearVelocity = Vector3.new(out.X, 0, out.Z) * 0.9 + (push or Vector3.zero) + Vector3.new(0, rng:NextNumber(-4, 8), 0)
+			part.AssemblyAngularVelocity = Vector3.new(rng:NextNumber(-2, 2), rng:NextNumber(-2, 2), rng:NextNumber(-2, 2))
+			Debris:AddItem(part, rng:NextNumber(4, 7))
 		end
 	end
 	-- Rubble marks the spot for the rest of the run.
@@ -120,17 +126,19 @@ local function char(model)
 	end
 end
 
-local function flamePart(pos, size, life)
+local function flamePart(pos, size, life, plain)       -- plain: no light and smoke of its own
 	local p = Instance.new("Part")
 	p.Name, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Transparency = "Flames", true, false, false, false, 1
 	p.Size, p.Position = Vector3.new(1, 1, 1), pos
 	local f = Instance.new("Fire")
 	f.Size, f.Heat, f.Parent = math.clamp(size, 4, 30), 18, p
 	f.Color, f.SecondaryColor = Color3.fromRGB(255, 140, 40), Color3.fromRGB(190, 40, 20)
-	local s = Instance.new("Smoke")
-	s.Size, s.Opacity, s.RiseVelocity, s.Color, s.Parent = math.clamp(size * 0.5, 2, 12), 0.22, 9, Color3.fromRGB(50, 46, 44), p
-	local l = Instance.new("PointLight")
-	l.Color, l.Range, l.Brightness, l.Parent = Color3.fromRGB(255, 130, 50), 30, 1.5, p
+	if not plain then
+		local s = Instance.new("Smoke")
+		s.Size, s.Opacity, s.RiseVelocity, s.Color, s.Parent = math.clamp(size * 0.5, 2, 12), 0.22, 9, Color3.fromRGB(50, 46, 44), p
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness, l.Parent = Color3.fromRGB(255, 130, 50), 36, 1.8, p
+	end
 	p.Parent = workspace
 	Debris:AddItem(p, life)
 	return p
@@ -148,10 +156,10 @@ function D.Ignite(model, level)
 	local ground = Map.Height(i.pos.X, i.pos.Z)
 	if i.tree then
 		b.flames[1] = flamePart(Vector3.new(i.pos.X, ground + 5, i.pos.Z), 16, life)
-		b.flames[2] = flamePart(Vector3.new(i.pos.X, math.min(i.top - 5, ground + 18), i.pos.Z), 20, life)
+		b.flames[2] = flamePart(Vector3.new(i.pos.X, math.min(i.top - 5, ground + 18), i.pos.Z), 20, life, true)
 	else
 		for _, o in ipairs({{-0.5, -0.5}, {0.5, 0.5}, {0, 0}}) do
-			b.flames[#b.flames + 1] = flamePart(Vector3.new(i.pos.X + o[1] * i.radius, (o[1] == 0) and i.top - 7 or ground + 5, i.pos.Z + o[2] * i.radius), 22, life)
+			b.flames[#b.flames + 1] = flamePart(Vector3.new(i.pos.X + o[1] * i.radius, (o[1] == 0) and i.top - 7 or ground + 5, i.pos.Z + o[2] * i.radius), 22, life, o[1] ~= 0)
 		end
 	end
 	burning[model] = b
@@ -225,7 +233,7 @@ function D.StepFires(dt, intensity)
 			local i = info[model]
 			if Map.Flat(i.pos, p) < i.radius + 7 and p.Y < i.top then hot = true break end
 		end
-		if not hot then for _, f in ipairs(patches) do if Map.Flat(f.pos, p) < f.radius + 2 then hot = true break end end end
+		if not hot then for _, f in ipairs(patches) do if Map.Flat(f.pos, p) < f.radius + 2 and p.Y - f.pos.Y < 14 then hot = true break end end end
 		if hot then api.Hurt(t, 15 * intensity * step, "Red") end
 	end
 end
@@ -253,7 +261,7 @@ function Start.Red(impact, k)
 end
 
 function Start.Blue(_, k)
-	local x, level = 0, 0
+	local x, level, pub = 0, 0, 1
 	floodMul = Weather.Rules().flood
 	return {
 		step = function(dt, age)
@@ -266,7 +274,11 @@ function Start.Blue(_, k)
 				level = Map.FLOOD_TOP * x * x * (3 - 2 * x) * (1 - d * d * (3 - 2 * d))
 			end
 			D.Water = level
-			state:SetAttribute("Water", level)
+			pub = pub + dt
+			if pub > 0.07 then
+				pub = 0
+				state:SetAttribute("Water", level)
+			end
 			if running.Green then
 				for _, t in ipairs(api.Targets()) do
 					if t.feet.Y + 1 < level then api.Hurt(t, 6 * k * dt, "Green") end
@@ -336,13 +348,17 @@ end
 function Start.Green(impact, k)
 	local x0, z0 = impact.X, impact.Z
 	state:SetAttribute("AcidCentre", Vector3.new(x0, 0, z0))
-	local start = math.min(1, impact.Y)
+	local start, pub = math.min(1, impact.Y), 1
 	return {
 		step = function(dt, age)
 			D.AcidRadius = math.min(1200, 30 + 1170 * (age / 8) ^ 1.5)
 			D.Acid = age < 31 and start + (Map.ACID_TOP - start) * math.clamp(age / 25, 0, 1) or Map.ACID_TOP - (Map.ACID_TOP + 5) * (age - 31) / 4
-			state:SetAttribute("Acid", D.Acid)
-			state:SetAttribute("AcidRadius", D.AcidRadius)
+			pub = pub + dt
+			if pub > 0.05 then
+				pub = 0
+				state:SetAttribute("Acid", D.Acid)
+				state:SetAttribute("AcidRadius", D.AcidRadius)
+			end
 			for _, t in ipairs(api.Targets()) do
 				local dx, dz = t.feet.X - x0, t.feet.Z - z0
 				if t.head.Position.Y < D.Acid and dx * dx + dz * dz < D.AcidRadius * D.AcidRadius then
@@ -364,18 +380,21 @@ function Start.White(_, k)
 	for _, p in ipairs(patches) do p.ends = 0 end
 	if hadFire then fx:FireAllClients("Whiteout", 10) end
 	state:SetAttribute("Blizzard", true)
+	local chill = {}
 	return {
 		step = function(dt)
 			for _, t in ipairs(api.Targets()) do
 				local warm = D.Roof(t.head.Position) or D.NearBrazier(t.feet) or t.feet.Y < Map.POOL - 20
-				local cold = t.player:GetAttribute("Cold") or 0
+				local cold = chill[t.player] or 0
 				if warm then
 					cold = math.max(0, cold - dt / 2)
 				else
 					cold = math.min(1, cold + dt / 6 * Weather.Rules().cold * (t.perks.WarmCoat and 0.5 or 1))
 					if cold >= 1 then api.Hurt(t, 10 * k * dt, "White") end
 				end
-				t.player:SetAttribute("Cold", cold)
+				chill[t.player] = cold
+				local shown = math.ceil(cold * 40) / 40
+				if t.player:GetAttribute("Cold") ~= shown then t.player:SetAttribute("Cold", shown) end
 			end
 		end,
 		stop = function()
@@ -452,6 +471,7 @@ function Start.Purple(impact, k)
 									p.Anchored = false
 								end
 							end
+							main.CanTouch = true
 							main.AssemblyLinearVelocity = (Vector3.new(i.pos.X, 0, i.pos.Z).Unit * -1) * 34 + Vector3.new(0, 12, 0)     -- downhill, towards the road
 							local last = {}
 							main.Touched:Connect(function(hit)

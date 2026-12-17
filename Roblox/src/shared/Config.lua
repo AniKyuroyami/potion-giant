@@ -2,13 +2,16 @@
 local C = {}
 
 C.S = 3
-C.UNLOCK_ALL = true          -- testing: every potion and weather from the first wave. Set to false to unlock them by level.
+C.UNLOCK_ALL = false         -- testing: true gives every potion and weather from the first wave instead of unlocking them by level.
 
 -- ---------------------------------------------------------------- player
 C.WALK = 14
 C.SPRINT = 22
 C.STAMINA = 7                -- seconds of sprint
 C.STAMINA_REFILL = 5
+C.CAMP = 20                  -- seconds in one spot until the giant notices (see Camp)
+C.HEX_LASTS = 45             -- seconds a hexed spot stays cursed
+C.HEX_DPS = 12
 C.CALM_REGEN = 5             -- HP per second between waves
 C.BREATH = 3                 -- seconds with the head under water
 C.DROWN_DPS = 20
@@ -90,7 +93,43 @@ C.Perks = {
 	LuckyCharm = {name = "Lucky charm", text = "20% more coins", price = 400},
 	SecondWind = {name = "Second wind", text = "Survive one deadly hit per run", price = 500},
 }
-C.MAX_EQUIPPED = 2
+C.MAX_EQUIPPED = 2           -- 3 with the Third perk pass
+
+-- Trails: only for looks, bought with coins.
+C.TrailOrder = {"Ember", "Frost", "Toxic", "Storm", "Royal", "Rainbow"}
+C.Trails = {
+	Ember = {name = "Ember", price = 400, colors = {Color3.fromRGB(255, 190, 60), Color3.fromRGB(230, 40, 30)}},
+	Frost = {name = "Frost", price = 600, colors = {Color3.fromRGB(240, 250, 255), Color3.fromRGB(90, 190, 255)}},
+	Toxic = {name = "Toxic", price = 900, colors = {Color3.fromRGB(200, 255, 90), Color3.fromRGB(40, 160, 50)}},
+	Storm = {name = "Storm", price = 1300, colors = {Color3.fromRGB(255, 240, 120), Color3.fromRGB(90, 80, 220)}},
+	Royal = {name = "Royal", price = 2000, colors = {Color3.fromRGB(255, 215, 90), Color3.fromRGB(150, 50, 220)}},
+	Rainbow = {name = "Rainbow", price = 3300, colors = {Color3.fromRGB(255, 60, 60), Color3.fromRGB(255, 210, 60), Color3.fromRGB(70, 220, 90), Color3.fromRGB(60, 150, 255), Color3.fromRGB(190, 80, 255)}},
+}
+
+-- ---------------------------------------------------------------- sold for Robux
+-- The ids come from create.roblox.com (Monetization). While an id is 0 the shop shows SOON. The shop reads the real price
+-- from Roblox; the price here is only what it shows until that answer arrives.
+C.PassOrder = {"VIP", "DoubleCoins", "ThirdPerk", "Admin"}
+C.Passes = {
+	VIP = {id = 2128988335, price = 99, name = "VIP", text = "Gold name and chat tag, 25% more coins"},
+	DoubleCoins = {id = 2129924308, price = 149, name = "2x Coins", text = "Every potion you survive pays double"},
+	ThirdPerk = {id = 2129380322, price = 79, name = "Third perk slot", text = "Wear three perks instead of two"},
+	Admin = {id = 2132108250, price = 299, name = "Admin panel", text = "Throw potions, set the weather, fly, heal"},
+}
+C.CoinPacks = {
+	{id = 3747272846, price = 25, coins = 1000, name = "1,000 coins", text = "A pouch from the giant's shelf"},
+	{id = 3747273018, price = 59, coins = 3000, name = "3,000 coins", text = "A whole cauldron"},
+	{id = 3747273139, price = 129, coins = 8000, name = "8,000 coins", text = "The giant's own savings"},
+}
+
+function C.CoinRate(perks, vip, double)
+	return (perks.LuckyCharm and 1.2 or 1) * (vip and 1.25 or 1) * (double and 2 or 1)
+end
+
+-- Admin panel. Seconds to wait between uses; the owner of the game never waits.
+C.Admin = {Throw = 12, Weather = 20, Heal = 15, Refuge = 10, Clear = 60, Skip = 20, God = 1, Fly = 1, Speed = 1}
+C.ADMIN_SPEED = 1.6
+C.FLY = 55
 
 C.Objectives = {
 	{id = "healthy", text = "Finish the wave above 50 HP"},
@@ -141,6 +180,7 @@ C.Lines = {
 	wave = {"Still standing? Try THIS.", "Hold still. This next one is my favourite.", "I brewed that all morning and you just WALKED away?", "Fine. Bigger bottle.",
 		"Run, little thing. It makes the island look busy.", "That was the mild one.", "My shelf is long and my aim is getting better.",
 		"You're ruining a perfectly good catastrophe.", "Lucky. Luck is not a refuge.", "Keep those coins warm. I'll collect them later.", "Don't look so pleased. I have cupboards of these."},
+	camp = {"I can SMELL you in there.", "Comfortable? Let me fix that.", "Found you. That spot is mine now.", "Hiding is cheating, little thing."},
 	low = {"You look terrible. One more sip should do it.", "Limping already? I've barely opened the cupboard.", "Careful. You're leaking."},
 	start = {"A visitor! Let's see how you take your potions.", "Back again? I kept your potions warm.", "Welcome to my island. Mind the weather."},
 	rage = {"ENOUGH! The whole shelf, then!", "Now you've made me ANGRY!"},

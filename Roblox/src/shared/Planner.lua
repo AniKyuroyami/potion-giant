@@ -17,6 +17,19 @@ local FLAT = Map.Flat
 local DRY = Map.FLOOD_TOP + 1.5
 local ABOVE_ACID = Map.ACID_TOP + 1 - EYE
 
+-- Hexed spots (see Camp): {pos, startAt, liveAt, endAt}. Without startAt the giant has only noticed the spot: it still
+-- protects from what is out already, but nothing new may count on it.
+P.HEX = 28
+P.Hexes = {}
+function P.HexAt(pos)
+	for _, h in ipairs(P.Hexes) do if FLAT(h.pos, pos) < P.HEX then return h end end
+	return nil
+end
+function P.Closed(r)
+	for _, h in ipairs(P.Hexes) do if FLAT(h.pos, r.pos) < P.HEX + 8 then return true end end
+	return false
+end
+
 -- A threat: {type, landsIn, endsIn, target}. A situation: {pos, vel, yaw, intensity, cold, flood, threats}
 
 function P.Protects(kind, potion) return Config.Potions[potion].refuge[kind] == true end
@@ -108,9 +121,80 @@ local function exposure(potion, s, r)
 end
 
 function P.InRefuge(s, potion)
+	local hex = P.HexAt(s.pos)
+	if hex and hex.startAt then return false end
 	if P.SafeHere(potion, s.pos) then return true end
 	for _, r in ipairs(Map.Refuges) do
 		if P.Survives(r, potion) and P.Travel(s.pos, r) <= 0 then return true end
+	end
+	return false
+end
+
+-- What the screen tells a player, by the same rules: the refuge to run to and the seconds to sit still before he goes.
+-- s: a situation, with .goal = the refuge he is already running to; safe(type): is he out of its reach where he stands? Returns nil when he can just stay.
+function P.Guide(s, safe)
+	local pos, threats = s.pos, s.threats
+	local here, out, hex = nil, {}, P.HexAt(pos)
+	local leave = hex ~= nil and hex.startAt ~= nil
+	local fine = not leave
+	for _, r in ipairs(Map.Refuges) do if not leave and P.Travel(pos, r) <= 0 then here = r end end
+	for i, t in ipairs(threats) do
+		out[i] = leave or not (safe(t.type) or (here ~= nil and P.Survives(here, t.type)))
+		if out[i] then fine = false end
+	end
+	if fine then return nil, 0 end
+	local best, cost, wait = nil, nil, 0
+	for _, r in ipairs(Map.Refuges) do
+		local travel, sit, through, deadline, helps = P.Travel(pos, r), 0, 0, 999, leave
+		local c = travel
+		for i, t in ipairs(threats) do
+			if P.Survives(r, t.type) then
+				if out[i] then
+					helps = true
+					if not P.Protects(r.kind, t.type) then c = c + 3 end
+					-- Too far to make it before this one hurts? Then rather another one.
+					local limit = t.landsIn + P.Grace(t.type, s, t.target, r)
+					if t.landsIn <= 0 then limit = math.max(limit, exposure(t.type, s, r)) end
+					if travel > limit then c = c + 25 + travel - limit end
+					deadline = math.min(deadline, limit)
+				elseif t.landsIn <= 0 and travel > exposure(t.type, s, r) then
+					through = math.max(through, t.endsIn)    -- the way there leads through it
+				end
+			elseif out[i] then
+				c = c + 60
+			else
+				sit = math.max(sit, t.endsIn)                -- he is safe from it here: let it pass first
+			end
+		end
+		-- Let that one pass first, unless what is coming here is quicker.
+		if through + travel + REACT <= deadline then sit = math.max(sit, through) elseif through > sit then c = c + 10 end
+		c = c + sit - (r == s.goal and 8 or 0)            -- no changing his mind half way
+		if helps and not P.Closed(r) and (not cost or c < cost) then best, cost, wait = r, c, sit end
+	end
+	return best, wait
+end
+
+-- How long it takes to notice the warning and get out of a hexed spot (down the ramp of a tower, for example).
+function P.LeaveTime(pos)
+	local above = pos.Y - Map.Height(pos.X, pos.Z)
+	return REACT + 1 + (above > 9 and above / 6.3 or 0) + P.HEX * PATH / SPEED
+end
+
+-- Can somebody who has to leave his spot now still get away from everything that is out?
+function P.CanMove(s, warn)
+	if #s.threats == 0 then return true end
+	for _, r in ipairs(Map.Refuges) do
+		if not P.Closed(r) then
+			local travel, fine = P.Travel(s.pos, r), true
+			for _, a in ipairs(s.threats) do
+				if a.endsIn > 0.5 then
+					local limit = a.landsIn + P.Grace(a.type, s, a.target, r)
+					if a.landsIn <= 0 then limit = math.max(limit, exposure(a.type, s, r)) end
+					if not P.Survives(r, a.type) or travel + REACT + REROUTE > limit then fine = false break end
+				end
+			end
+			if fine then return true end
+		end
 	end
 	return false
 end
@@ -142,14 +226,14 @@ end
 
 -- Returns fair, tell needed, refuge (nil = stay where you are).
 function P.Evaluate(potion, impact, maxTell, s)
-	if P.SafeHere(potion, s.pos) then
+	if P.SafeHere(potion, s.pos) and not P.HexAt(s.pos) then
 		local fine = true
 		for _, a in ipairs(s.threats) do fine = fine and P.SafeHere(a.type, s.pos) end
 		if fine then return true, 0, nil end
 	end
 	local best, bestR
 	for _, r in ipairs(Map.Refuges) do
-		if P.Protects(r.kind, potion) or (#s.threats > 0 and P.Survives(r, potion)) then
+		if not P.Closed(r) and (P.Protects(r.kind, potion) or (#s.threats > 0 and P.Survives(r, potion))) then
 			local t = tellNeeded(potion, impact, s, r)
 			if t and (not best or t < best) then best, bestR = t, r end
 		end
