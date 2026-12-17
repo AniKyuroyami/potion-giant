@@ -14,3 +14,4 @@ Standing facts:
 - Look at the result with `bridge.sh 60 call PotionGiant.EditorTools.Shot.Take "name;px,py,pz;lx,ly,lz;fov"` (PNG in `Temp/AgentBridge/shots`).
 - After changing `Tools/blender/make_map.py`: run Blender headless on `export_map_fbx.py`, copy the FBX to `Assets/Map/IslandMap.fbx`, rebuild scenes.
 - Design changes from HANDOFF made at the user's request: bigger island (~325 m), refuges in every region (lookout towers, stone shelters, stone circles) so no potion is an unavoidable death, no swimming, eight potions (meteor shower and tornado added), toon look matching `Assets/EzTornado`.
+- `Roblox/` is the same game for Roblox (Luau). Never edit `PotionGiant.rbxlx` by hand: change `Roblox/src` or `Roblox/build_place.py`, run `python Roblox/build_place.py` and `python Roblox/check.py`, then reopen the place in Studio. See `Roblox/README.md`.

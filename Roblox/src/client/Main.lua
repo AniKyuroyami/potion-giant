@@ -1,0 +1,221 @@
+-- The player's side: controls (sprint, stamina, double jump, wading, wind and tornado pull), camera, and the frame loop.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInput = game:GetService("UserInputService")
+local ContextAction = game:GetService("ContextActionService")
+local Replicated = game:GetService("ReplicatedStorage")
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Shared = Replicated:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Map = require(Shared:WaitForChild("Map"))
+local state = Replicated:WaitForChild("State")
+state:WaitForChild("Potions")
+local fxEvent, action = Replicated:WaitForChild("Fx"), Replicated:WaitForChild("Action")
+local Giant = require(script:WaitForChild("Giant"))
+local Sky = require(script:WaitForChild("Sky"))
+local Fx = require(script:WaitForChild("Effects"))
+local Hud = require(script:WaitForChild("Hud"))
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+Fx.Init(state, Giant, Sky)
+Sky.Init(state, Fx)
+Giant.Init()
+Hud.Init(state, action, Fx)
+
+-- ---------------------------------------------------------------- character
+local root, hum, head
+local stamina, sprinting, tired, wantSprint = 1, false, false, false
+local jumpedTwice, airborneAt = false, 0
+
+local function setup(c)
+	hum, root, head = c:WaitForChild("Humanoid"), c:WaitForChild("HumanoidRootPart"), c:WaitForChild("Head")
+	-- Nobody swims on this island: deep water drowns you.
+	hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+	stamina, tired = 1, false
+	hum.StateChanged:Connect(function(_, new)
+		if new == Enum.HumanoidStateType.Landed then jumpedTwice = false
+		elseif new == Enum.HumanoidStateType.Freefall then airborneAt = os.clock() end
+	end)
+	camera.CameraType = Enum.CameraType.Custom
+	camera.CameraSubject = hum
+	Hud.Spawned()
+	task.spawn(function()           -- first look: up at the giant from the village (the camera script resets itself at first)
+		for _ = 1, 6 do
+			RunService.RenderStepped:Wait()
+			if not root.Parent then return end
+			local p = root.Position
+			local back = Vector3.new(p.X, 0, p.Z).Unit
+			player.CameraMinZoomDistance = 19          -- start a little further back, then the zoom is free again
+			camera.CFrame = CFrame.lookAt(p + back * 19 + Vector3.new(0, 1, 0), p + Vector3.new(0, 4, 0))
+		end
+		task.wait(0.5)
+		player.CameraMinZoomDistance = 0.5
+	end)
+end
+player.CharacterAdded:Connect(setup)
+if player.Character then task.spawn(setup, player.Character) end
+
+local function alive() return hum and hum.Parent and hum.Health > 0 and root and root.Parent end
+
+UserInput.JumpRequest:Connect(function()
+	if not alive() or jumpedTwice or os.clock() - airborneAt < 0.18 then return end
+	local s = hum:GetState()
+	if (s == Enum.HumanoidStateType.Freefall or s == Enum.HumanoidStateType.Jumping) and string.find("," .. (player:GetAttribute("Equipped") or "") .. ",", ",DoubleJump,", 1, true) then
+		jumpedTwice = true
+		local v = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(v.X, 54, v.Z)
+		Fx.Puff(root.Position - Vector3.new(0, 3, 0), 4, 3, Color3.new(1, 1, 1), 0.5)
+	end
+end)
+
+ContextAction:BindAction("PGSprint", function(_, s) wantSprint = s == Enum.UserInputState.Begin return Enum.ContextActionResult.Pass end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3, Enum.KeyCode.ButtonX)
+ContextAction:SetTitle("PGSprint", "Run")
+pcall(function() ContextAction:SetPosition("PGSprint", UDim2.new(1, -160, 1, -95)) end)
+UserInput.InputBegan:Connect(function(input, typing)
+	if typing then return end
+	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.ButtonY then action:FireServer("Bank")
+	elseif input.KeyCode == Enum.KeyCode.M then Hud.ToggleShop()
+	elseif (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA) and Hud.InMenu and player:GetAttribute("Loaded") then action:FireServer("Play") end
+end)
+
+-- Test keys, in Studio only (see the end of ServerScriptService.Main).
+if RunService:IsStudio() then
+	local digits = {One = 1, Two = 2, Three = 3, Four = 4, Five = 5, Six = 6, Seven = 7, Eight = 8}
+	UserInput.InputBegan:Connect(function(input, typing)
+		if typing then return end
+		local k = input.KeyCode.Name
+		if digits[k] then action:FireServer("Test", digits[k])
+		elseif string.find("HGNKJL", k, 1, true) and #k == 1 then action:FireServer("Test", k)
+		elseif k == "R" then action:FireServer("Test", k, Hud.Goal) end
+	end)
+end
+
+-- ---------------------------------------------------------------- events
+local On = Fx.On
+function On.Toast(text, colour) Hud.Toast(text, colour) end
+function On.Say(text) Hud.Say(text) end
+function On.Coins(n)
+	Hud.Toast("Potion survived  +" .. n, Color3.fromRGB(255, 215, 90))
+	Fx.Sound("tick", 0.7, 1.4)
+end
+function On.Hurt(amount) Hud.Hurt(amount) Fx.AddShake(math.min(1, amount / 50)) end
+function On.Result(r) Hud.Result(r) end
+function On.Push(v)
+	if alive() then
+		hum:ChangeState(Enum.HumanoidStateType.Freefall)
+		root.AssemblyLinearVelocity = v
+	end
+end
+fxEvent.OnClientEvent:Connect(function(name, ...)
+	local fn = On[name]
+	if fn then task.spawn(fn, ...) end
+end)
+
+-- ---------------------------------------------------------------- every frame
+local roofParams = RaycastParams.new()
+roofParams.FilterType = Enum.RaycastFilterType.Include
+roofParams.RespectCanCollide = true
+local function roofOver(p)
+	local island = workspace:FindFirstChild("Island")
+	if not island then return false end
+	roofParams.FilterDescendantsInstances = {island}
+	return workspace:Raycast(p, Vector3.new(0, 24, 0), roofParams) ~= nil
+end
+
+local roofed, camRoof, slow = false, false, 1
+local lastHealth = 100
+local started = os.clock()
+
+RunService:BindToRenderStep("PotionGiant", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	dt = math.min(dt, 0.1)
+	local now = workspace:GetServerTimeNow()
+	local rules = Config.Weather[state:GetAttribute("Weather")] or Config.Weather.Clear
+	local cam = camera.CFrame.Position
+	local env
+	slow = slow + dt
+	local check = slow > 0.15
+	if check then
+		slow = 0
+		camRoof = roofOver(cam)
+		roofed = alive() and roofOver(head.Position) or false
+	end
+
+	if alive() then
+		local feet = root.Position - Vector3.new(0, hum.HipHeight + root.Size.Y / 2, 0)
+		local depth = math.max(Fx.WaterLevel(), Map.Radius(feet) > Map.ROAD and 0 or -50) - feet.Y
+		local moving = hum.MoveDirection.Magnitude > 0.1
+		if tired and stamina > 0.25 then tired = false end
+		sprinting = wantSprint and moving and not tired and stamina > 0
+		if sprinting then
+			stamina = math.max(0, stamina - dt / Config.STAMINA)
+			if stamina == 0 then tired = true end
+		else
+			stamina = math.min(1, stamina + dt / Config.STAMINA_REFILL * (moving and 0.7 or 1))
+		end
+		local speed = sprinting and Config.SPRINT or Config.WALK
+		if depth > 3.6 then speed = speed * 0.5 elseif depth > 1.5 then speed = speed * 0.8 end
+		hum.WalkSpeed = speed
+
+		-- Ice closed over somebody standing in a pond: lift him onto it.
+		if (state:GetAttribute("Blizzard") or rules.frozen) and Fx.WaterLevel() < 0.5 and feet.Y < -0.2 and feet.Y > -14 and Map.Radius(feet) > Map.ROAD then
+			root.CFrame = root.CFrame + Vector3.new(0, 0.6 - feet.Y, 0)
+		end
+		-- Wind and the tornado's pull, only out in the open.
+		if not roofed then
+			local push = Vector3.zero
+			if rules.wind > 0 then
+				local gust = rules.wind * (0.7 + 0.5 * math.sin(now * 0.8)) * (Map.RegionAt(feet) == "Cliffs" and 2 or 1)
+				push = Vector3.new(math.cos(now * 0.05), 0, math.sin(now * 0.05)) * gust
+			end
+			local tornado = Fx.TornadoPos()
+			if tornado then
+				local d = Vector3.new(tornado.X - feet.X, 0, tornado.Z - feet.Z)
+				local m = d.Magnitude
+				if m < 105 and m > 4 and feet.Y < tornado.Y + 135 then push = push + d / m * 15 * (1 - m / 105) ^ 1.2 end
+			end
+			if push.Magnitude > 0.05 then root.CFrame = root.CFrame + push * dt end
+		end
+		env = {feet = feet, head = head.Position, roof = roofed, region = Map.RegionAt(feet), health = hum.Health, stamina = stamina, circle = false, fire = false}
+		for _, r in ipairs(Map.Refuges) do if r.kind == "Circle" and Map.Flat(r.pos, feet) < 27 then env.circle = true end end
+		if hum.Health < lastHealth - 0.2 then Hud.Hurt((lastHealth - hum.Health) * 2) end
+		env.fire = hum.Health < lastHealth - 0.2
+		lastHealth = hum.Health
+		camera.FieldOfView = camera.FieldOfView + ((sprinting and 80 or 70) - camera.FieldOfView) * (1 - math.exp(-dt * 7))
+	else
+		lastHealth = 100
+	end
+
+	if Hud.InMenu then
+		-- Title screen: a slow flight around the giant.
+		local a = (os.clock() - started) * 0.06 + 3.6
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(Vector3.new(math.sin(a) * 265, 98 + math.sin(a * 2) * 14, math.cos(a) * 265), Vector3.new(0, 72, 0)) * CFrame.Angles(0, math.rad(13), 0)
+	end
+
+	local telling, amount = Fx.StepPotions(now)
+	Fx.StepWorld(dt, now)
+	if telling then
+		local w = rules.hideColour
+		Giant.Hold(true)
+		Giant.Colour(not (w and cam.Magnitude > w) and Config.Potions[telling:GetAttribute("Type")].color or nil)
+		Giant.Step(dt, telling:GetAttribute("Target"), amount)
+	else
+		local phase = state:GetAttribute("Phase")
+		if phase ~= "Wave" then Giant.Hold(true) Giant.Colour(nil) end
+		Giant.Step(dt, env and env.feet or cam, nil)
+	end
+
+	local water = Fx.WaterLevel()
+	local under = cam.Y < math.max(water, (water > 0.1 or Map.Radius(cam) > Map.OUTER) and water or -50)
+	local acid = cam.Y < Fx.AcidLevel() and Map.Flat(cam, state:GetAttribute("AcidCentre") or Vector3.zero) < (state:GetAttribute("AcidRadius") or 0)
+	Sky.Step(dt, {under = under, acid = acid, roof = camRoof, wind = Vector3.new(rules.wind * 2, 0, rules.wind)})
+	Hud.Step(dt, now, env)
+
+	if Fx.Shake > 0.01 and not Hud.InMenu then
+		local s = Fx.Shake * Fx.Shake
+		local t = os.clock() * 34
+		camera.CFrame = camera.CFrame * CFrame.new(math.noise(t, 0.3) * s * 1.1, math.noise(t, 5.1) * s * 1.1, 0) * CFrame.Angles(math.noise(t, 9.7) * s * 0.03, math.noise(t, 2.2) * s * 0.03, math.noise(t, 7.4) * s * 0.05)
+	end
+end)
