@@ -17,6 +17,14 @@ and its own powers (god mode, flying, speed, heal, teleport) switch off coins an
 purple ground that hurts for 45 seconds. He waits until everybody in it can leave safely. After a death you have to press Run
 Again, so standing still earns nothing. Rules: `src/shared/Camp.lua`.
 
+**Tutorial:** somebody's first run is a lesson in seven cards (walk, run, watch the giant, reach the refuge, wait, bank, do not
+camp), learned by doing it in the real game. They cannot die until they have seen one wave through, and while only beginners are
+in the server the giant waits for them (`C.LESSON...`). It comes once (`taught` in the save); the ? button and HOW TO PLAY on
+the title screen open the rules and can start it again. What the cards say and when: `src/client/Coach.lua`.
+
+**Controls:** Ctrl runs, not Shift, because Roblox's Shift Lock uses Shift. Touch has a Run button, gamepads use X or L3. On touch
+the Run button is placed left of Jump and the health bar goes under the coins, so neither is under a thumb.
+
 **Change something:** edit the Lua files in `src/` (numbers are in `src/shared/Config.lua`), then
 
     python Roblox/build_place.py        # writes PotionGiant.rbxlx
@@ -31,7 +39,7 @@ G nothing hurts, R jump to the marked refuge, N next weather, K skip a pause, J 
 |---|---|
 | `src/shared` | rules both sides use: Config, Map (heights, regions, refuges), Planner (fair throws, the refuge marker), Camp (no camping) |
 | `src/server` | Main (waves, coins, perks, admin), Disasters, Weather, Ground (terrain), Passes (passes, coin packs), Save |
-| `src/client` | Main (controls), Giant (animation), Effects, Sky, Hud |
+| `src/client` | Main (controls), Coach (the tutorial), Giant (animation), Effects, Sky, Hud |
 | `data/layout.json` | the island's layout, written by `dump_layout.py` from `Tools/blender/make_map.py` |
 
 Different from Unity: several players share the same waves; banking coins keeps you in the run; no crouch and no Daily Run;

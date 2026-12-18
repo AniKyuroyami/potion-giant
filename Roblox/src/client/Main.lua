@@ -17,6 +17,7 @@ local Giant = require(script:WaitForChild("Giant"))
 local Sky = require(script:WaitForChild("Sky"))
 local Fx = require(script:WaitForChild("Effects"))
 local Hud = require(script:WaitForChild("Hud"))
+local Coach = require(script:WaitForChild("Coach"))
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -24,6 +25,32 @@ Fx.Init(state, Giant, Sky)
 Sky.Init(state, Fx)
 Giant.Init()
 Hud.Init(state, action, Fx)
+
+-- ---------------------------------------------------------------- the first lesson: once by itself, after that from the help page
+local lesson, asked, taught = nil, false, false
+local function teach()
+	if lesson or not asked and (taught or player:GetAttribute("Taught")) then return end
+	lesson, asked = Coach.New(), false
+end
+local function endLesson()
+	lesson, taught = nil, true
+	Hud.Lesson(nil)
+	for _ = 1, 8 do                 -- until the server has written it down
+		if player:GetAttribute("Taught") then return end
+		action:FireServer("Lesson", "done")
+		task.wait(1.5)
+	end
+end
+function Hud.OnSkip() if lesson then task.spawn(endLesson) end end
+function Hud.OnTeach()
+	lesson, asked = nil, true
+	if Hud.InMenu then
+		if player:GetAttribute("Loaded") then Hud.Play() end
+	else
+		Hud.ToggleHelp(false)
+		if player:GetAttribute("Alive") then teach() end
+	end
+end
 
 -- ---------------------------------------------------------------- character
 local root, hum, head
@@ -42,6 +69,7 @@ local function setup(c)
 	camera.CameraType = Enum.CameraType.Custom
 	camera.CameraSubject = hum
 	Hud.Spawned()
+	teach()
 	task.spawn(function()           -- first look: up at the giant from the village (the camera script resets itself at first)
 		for _ = 1, 6 do
 			RunService.RenderStepped:Wait()
@@ -71,15 +99,33 @@ UserInput.JumpRequest:Connect(function()
 	end
 end)
 
-ContextAction:BindAction("PGSprint", function(_, s) wantSprint = s == Enum.UserInputState.Begin return Enum.ContextActionResult.Pass end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3, Enum.KeyCode.ButtonX)
+-- Ctrl, not Shift: Roblox's Shift Lock takes the Shift key for itself.
+ContextAction:BindAction("PGSprint", function(_, s) wantSprint = s == Enum.UserInputState.Begin return Enum.ContextActionResult.Pass end, true, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonL3, Enum.KeyCode.ButtonX)
 ContextAction:SetTitle("PGSprint", "Run")
-pcall(function() ContextAction:SetPosition("PGSprint", UDim2.new(1, -160, 1, -95)) end)
+-- On touch the Run button belongs left of Jump. Roblox puts it underneath, and both only exist once the screen is touched.
+task.spawn(function()
+	while task.wait(0.5) do
+		local touch = UserInput.PreferredInput == Enum.PreferredInput.Touch and player.PlayerGui:FindFirstChild("TouchGui")
+		local jump = touch and touch:FindFirstChild("JumpButton", true)
+		local run = jump and ContextAction:GetButton("PGSprint")
+		if run and run.Parent then
+			local size = math.floor(jump.AbsoluteSize.X * 0.85)
+			local at = jump.AbsolutePosition + Vector2.new(-size - 12, jump.AbsoluteSize.Y - size)
+			if (run.AbsolutePosition - at).Magnitude > 1.5 or math.abs(run.AbsoluteSize.X - size) > 1.5 then
+				local from = run.Parent.AbsolutePosition
+				run.AnchorPoint, run.Size = Vector2.zero, UDim2.fromOffset(size, size)
+				run.Position = UDim2.fromOffset(at.X - from.X, at.Y - from.Y)
+			end
+		end
+	end
+end)
 UserInput.InputBegan:Connect(function(input, typing)
 	if typing then return end
 	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.ButtonY then action:FireServer("Bank")
 	elseif input.KeyCode == Enum.KeyCode.M then Hud.ToggleShop()
 	elseif input.KeyCode == Enum.KeyCode.P then Hud.ToggleAdmin()
-	elseif (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA) and Hud.InMenu and player:GetAttribute("Loaded") then action:FireServer("Play") end
+	elseif input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then Hud.OnSkip()
+	elseif (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA) and Hud.InMenu and player:GetAttribute("Loaded") then Hud.Play() end
 end)
 
 -- A gold [VIP] in front of what VIP players write.
@@ -165,6 +211,26 @@ local roofed, camRoof, circled, slow = false, false, false, 1
 local lastHealth = 100
 local started = os.clock()
 
+local lastSpot, toldReady = nil, 0
+local function stepLesson(dt, env)
+	local spot = env and env.feet
+	local walked = spot and lastSpot and Map.Flat(spot, lastSpot) or 0
+	lastSpot = spot
+	if not lesson or not Hud.Now then return end
+	local at = Hud.Now
+	local card = Coach.Step(lesson, {dt = dt, alive = env ~= nil, keys = Hud.Keys(), moved = walked < 12 and walked or 0, running = sprinting,
+		phase = state:GetAttribute("Phase"), unbanked = player:GetAttribute("Unbanked") or 0, camp = Config.CAMP,
+		potion = at.potion, goal = at.goal, safe = at.safe, wait = at.wait, hex = at.hex})
+	if card then card.of, card.potion = #Coach.Order, at.potion end
+	Hud.Lesson(card)
+	-- He knows the controls: the giant may throw (only matters while the server waits for him).
+	if lesson.ready and not at.potion and player:GetAttribute("Lesson") and os.clock() - toldReady > 1.5 then
+		toldReady = os.clock()
+		action:FireServer("Lesson", "ready")
+	end
+	if lesson.finished then task.spawn(endLesson) end
+end
+
 RunService:BindToRenderStep("PotionGiant", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
 	Fx.StepQuality(dt)
@@ -173,7 +239,7 @@ RunService:BindToRenderStep("PotionGiant", Enum.RenderPriority.Camera.Value + 1,
 	local cam = camera.CFrame.Position
 	local env
 	slow = slow + dt
-	local check = slow > 0.15
+	local check, lap = slow > 0.15, slow
 	if check then
 		slow = 0
 		camRoof = roofOver(cam)
@@ -253,6 +319,7 @@ RunService:BindToRenderStep("PotionGiant", Enum.RenderPriority.Camera.Value + 1,
 	local acid = cam.Y < Fx.AcidLevel() and Map.Flat(cam, state:GetAttribute("AcidCentre") or Vector3.zero) < (state:GetAttribute("AcidRadius") or 0)
 	Sky.Step(dt, {under = under, acid = acid, roof = camRoof, wind = Vector3.new(rules.wind * 2, 0, rules.wind)})
 	Hud.Step(dt, now, env)
+	if check then stepLesson(lap, env) end
 
 	if Fx.Shake > 0.01 and not Hud.InMenu then
 		local s = Fx.Shake * Fx.Shake

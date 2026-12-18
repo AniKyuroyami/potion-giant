@@ -16,6 +16,13 @@ C.CALM_REGEN = 5             -- HP per second between waves
 C.BREATH = 3                 -- seconds with the head under water
 C.DROWN_DPS = 20
 
+-- The first lesson (client/Coach): how long a beginner cannot die, how long the giant waits for him to learn the controls,
+-- and how much longer his first break is. A server only waits while everybody in it is a beginner.
+C.LESSON = 150
+C.LESSON_WAIT = 40
+C.LESSON_CALM = 11
+C.LESSON_HP = 15             -- nothing takes a beginner below this
+
 -- ---------------------------------------------------------------- potions
 C.Order = {"Red", "Blue", "Yellow", "Green", "White", "Purple", "Orange", "Teal"}
 C.Potions = {

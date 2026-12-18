@@ -12,7 +12,7 @@ local data = {}        -- [player] = table
 local loaded = {}      -- [player] = true when the saved data really arrived (never overwrite a save we could not read)
 
 local function fresh()
-	return {coins = 0, xp = 0, best = 0, survived = 0, runs = 0, owned = {}, equipped = {}, deaths = {}, trails = {}, trail = "", receipts = {}}
+	return {coins = 0, xp = 0, best = 0, survived = 0, runs = 0, owned = {}, equipped = {}, deaths = {}, trails = {}, trail = "", receipts = {}, taught = false}
 end
 
 local function key(player) return "p" .. player.UserId end

@@ -62,6 +62,7 @@ local function publish(player)
 	player:SetAttribute("Unbanked", s.unbanked)
 	player:SetAttribute("Mult", s.mult)
 	player:SetAttribute("Alive", s.alive)
+	player:SetAttribute("Taught", d.taught)
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then
 		stats.Coins.Value = d.coins
@@ -86,6 +87,21 @@ local function refreshLive()
 	return live
 end
 
+-- The first lesson (see client/Coach). A beginner cannot die until he has seen one wave through, and a server with nobody
+-- but beginners in it waits for them. s.lesson and s.controls are the os.clock() at which that ends.
+local function endLesson(player)
+	local s, d = sessions[player], Save.Get(player)
+	if not s or not d then return end
+	s.lesson, s.controls, d.taught = nil, nil, true
+	player:SetAttribute("Lesson", false)
+	publish(player)
+end
+
+local function onlyBeginners(field)
+	for _, t in ipairs(live) do if (t.session[field] or 0) < os.clock() then return false end end
+	return #live > 0
+end
+
 local function say(list, who)
 	local line = list[rng:NextInteger(1, #list)]
 	if who then fx:FireClient(who, "Say", line) else fx:FireAllClients("Say", line) end
@@ -95,6 +111,8 @@ local function hurt(t, amount, kind)
 	local s = t.session
 	if not s.alive or s.god or os.clock() < s.safeUntil or t.humanoid.Health <= 0 then return end
 	s.lastHit, s.unhurt = kind, false
+	if s.lesson then amount = math.min(amount, t.humanoid.Health - Config.LESSON_HP) end
+	if amount <= 0 then return end
 	if t.humanoid.Health - amount <= 0.5 then
 		if s.perks.SecondWind and not s.windUsed then
 			s.windUsed, s.safeUntil = true, os.clock() + 3
@@ -115,6 +133,7 @@ local function died(player)
 	local s, d = sessions[player], Save.Get(player)
 	if not s or not s.alive then return end
 	s.alive, s.ready = false, false         -- he has to ask for the next run himself: no earning while away
+	if s.lesson then endLesson(player) end
 	local kept = math.floor(s.unbanked / 2)
 	local lost = s.unbanked - kept
 	if d then
@@ -215,6 +234,9 @@ local function spawnPlayer(player, newRun)
 	s.breath, s.safeUntil, s.lastHit, s.record = Config.BREATH, os.clock() + 2, nil, false
 	if newRun or s.fresh then s.unbanked, s.mult, s.potions, s.windUsed, s.fresh = 0, 1, 0, false, false end
 	s.alive = true
+	local d = Save.Get(player)
+	if d and not d.taught then s.lesson, s.controls = os.clock() + Config.LESSON, os.clock() + Config.LESSON_WAIT end
+	player:SetAttribute("Lesson", s.lesson ~= nil)
 	player:SetAttribute("Cold", 0)
 	player:SetAttribute("Breath", 1)
 	hum.Died:Connect(function() died(player) end)
@@ -283,6 +305,8 @@ action.OnServerEvent:Connect(function(player, what, arg)
 			publish(player)
 			task.spawn(Save.Store, player)
 		end
+	elseif what == "Lesson" then
+		if arg == "ready" then s.controls = nil elseif arg == "done" and not d.taught then endLesson(player) end
 	elseif what == "Buy" and type(arg) == "string" and Config.Perks[arg] then
 		if not table.find(d.owned, arg) and d.coins >= Config.Perks[arg].price then
 			d.coins = d.coins - Config.Perks[arg].price
@@ -434,7 +458,10 @@ local camp, hexNodes = Camp.New(), {}
 forgetCamper = function(player) Camp.Forget(camp, player) end
 local function stepCamp(dt)
 	local people = {}
-	for _, t in ipairs(live) do if not t.session.god then people[#people + 1] = {id = t.player, situation = situation(t)} end end
+	for _, t in ipairs(live) do
+		if not t.session.god then people[#people + 1] = {id = t.player, situation = situation(t)} end
+		if (t.session.controls or 0) > os.clock() then Camp.Forget(camp, t.player) end       -- still reading how to walk
+	end
 	for _, player in ipairs(Camp.Step(camp, dt, now(), people, phase == "Wave")) do say(Config.Lines.camp, player) end
 	for hex, node in pairs(hexNodes) do
 		if not table.find(camp.hexes, hex) then
@@ -493,7 +520,7 @@ local function runWave()
 			end
 		end
 		if thrown >= count and #threats == 0 then return true end
-		if not hold and thrown < count and now() >= nextAt and now() >= tellingUntil and #threats < atOnce then
+		if not hold and not onlyBeginners("controls") and thrown < count and now() >= nextAt and now() >= tellingUntil and #threats < atOnce then
 			local focus = live[rng:NextInteger(1, #live)]
 			local s, others = situation(focus), {}
 			for _, t in ipairs(live) do if t ~= focus and #others < 5 then others[#others + 1] = situation(t) end end
@@ -576,8 +603,9 @@ RunService.Heartbeat:Connect(function(dt)
 	for _, t in ipairs(live) do
 		local s, p = t.session, t.feet
 		local r = Map.Radius(p)
+		if s.lesson and os.clock() > s.lesson then endLesson(t.player) end
 		if (r < Map.PIT and p.Y < Map.POOL + 0.5) or p.Y < -70 then
-			if s.god then
+			if s.god or s.lesson then
 				toVillage(t.player.Character)
 			else
 				s.safeUntil, s.windUsed = 0, true
@@ -751,9 +779,13 @@ while true do
 		setPhase("Wave")
 		if not runWave() then break end
 		waveSurvived()
-		setPhase("Calm", Config.Calm(wave))
+		local calm = Config.Calm(wave) + (onlyBeginners("lesson") and Config.LESSON_CALM or 0)
+		local learned = {}
+		for player, s in pairs(sessions) do if s.alive and s.lesson then learned[player] = true end end
+		setPhase("Calm", calm)
 		spawnWaiting(true)
-		waitPhase(Config.Calm(wave))
+		waitPhase(calm)
+		for player in pairs(learned) do if sessions[player] and sessions[player].lesson then endLesson(player) end end
 		refreshLive()
 	end
 	clearPotions()

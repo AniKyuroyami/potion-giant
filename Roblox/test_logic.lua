@@ -153,3 +153,63 @@ a, b = play("lazy", 60, 14)
 assert(a < 0.003 and b == 0, "unfair for somebody who follows the marker")
 local _, _, waves = play("afk", 200, 14)
 assert(waves < 3, "camping still works")
+
+-- The first lesson: plays through client/Coach the way Main feeds it and writes down which cards were shown.
+local Coach = assert(loadfile(DIR .. "../client/Coach.lua"))()
+local KEYS = {walk = "Walk with the stick on the left.", look = "Drag on the right to look around.", run = "Hold the RUN button while you walk.", bank = "Tap the gold button"}
+local function lesson(world, limit)
+	local l, seen, t, good = Coach.New(), {}, 0, 0
+	while not l.finished and t < limit do
+		t = t + 0.15
+		local c = world(t, l)
+		c.dt, c.keys, c.camp = 0.15, KEYS, Config.CAMP
+		c.moved, c.unbanked, c.wait, c.phase = c.moved or 0, c.unbanked or 0, c.wait or 0, c.phase or "Wave"
+		if c.alive == nil then c.alive = true end
+		local card = Coach.Step(l, c)
+		if card then
+			assert(card.title ~= "" and #card.text > 10 and #card.text < 130, "card text: " .. tostring(card.text))
+			assert(not card.progress or card.progress >= 0 and card.progress <= 1, "progress")
+			if card.good then good = good + 1 end
+			if seen[#seen] ~= card.id then seen[#seen + 1] = card.id end
+		end
+	end
+	return table.concat(seen, " "), l, t, good
+end
+local FIRE = Config.Potions.Red
+-- somebody new, alone: the giant waits until he is ready, one potion, then a long break in which he banks
+local ready, over, banked
+local path, l, t = lesson(function(t, l)
+	if l.ready and not ready then ready = t end
+	local p = ready and t > ready + 0.3 and t < ready + 40
+	if ready and t >= ready + 40 and not over then over = t end
+	if over and t > over + 5 then banked = true end
+	return {moved = 2, running = t > 5, potion = p and FIRE or nil, goal = "STONE CIRCLE", safe = p and t > ready + 12 or false,
+		phase = not over and "Wave" or t < over + 20 and "Calm" or "Wave", unbanked = over and not banked and 10 or 0}
+end, 300)
+assert(path == "move run watch refuge survive bank camp go" and l.finished, "lesson alone: " .. path)
+assert(ready < 20, "the giant waits too long: " .. ready)
+print(string.format("lesson alone: giant starts after %.0f s, over after %.0f s", ready, t))
+-- a potion is already falling when he arrives, and he never banks
+path, l = lesson(function(t)
+	local p = t < 30
+	return {moved = 2, running = t > 3, potion = p and FIRE or nil, goal = "STONE CIRCLE", safe = t > 10, phase = t > 32 and t < 41 and "Calm" or "Wave", unbanked = t > 30 and 10 or 0}
+end, 300)
+assert(path == "refuge survive move run watch bank camp go" or path == "refuge survive move run bank camp go" or path == "refuge survive bank camp go", "lesson in a running wave: " .. path)
+assert(l.finished, "lesson in a running wave does not end")
+-- the next potion comes before the last cards were shown: nothing on the screen while he runs
+path, l = lesson(function(t)
+	local p = t > 12 and t < 40
+	return {moved = 2, running = true, potion = p and FIRE or nil, goal = "STONE CIRCLE", safe = t > 20 and t < 40 or t > 60, phase = t > 40 and t < 49 and "Calm" or "Wave", unbanked = t > 40 and 10 or 0}
+end, 52.4)
+local n = l.time.camp
+for _ = 1, 40 do assert(Coach.Step(l, {dt = 0.15, alive = true, keys = KEYS, camp = 20, moved = 2, unbanked = 10, wait = 0, phase = "Wave", potion = FIRE, safe = false}) == nil, "the lesson talks while he runs") end
+assert(l.time.camp == n and not l.finished, "cards nobody saw were counted")
+-- nobody at the keyboard: it just keeps asking, and says the giant may not start
+path, l = lesson(function() return {} end, 120)
+assert(path == "move" and not l.ready and not l.finished, "lesson without a player: " .. path)
+-- he dies, comes back and goes on where he was; no coins to bank (admin powers)
+path, l = lesson(function(t)
+	local p = t > 12 and t < 40
+	return {alive = not (t > 15 and t < 30), moved = 2, running = true, potion = p and FIRE or nil, goal = "STONE CIRCLE", safe = t > 32, phase = t > 41 and t < 50 and "Calm" or "Wave"}
+end, 300)
+assert(l.finished, "lesson after dying does not end: " .. path)

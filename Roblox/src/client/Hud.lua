@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInput = game:GetService("UserInputService")
 local Market = game:GetService("MarketplaceService")
+local Social = game:GetService("SocialService")
 local Replicated = game:GetService("ReplicatedStorage")
 local Config = require(Replicated.Shared.Config)
 local Map = require(Replicated.Shared.Map)
@@ -58,6 +59,22 @@ local function tween(o, t, goal) TweenService:Create(o, TweenInfo.new(t, Enum.Ea
 local function U(xs, xo, ys, yo) return UDim2.new(xs, xo, ys, yo) end
 local function inList(attribute, id) return string.find("," .. (player:GetAttribute(attribute) or "") .. ",", "," .. id .. ",", 1, true) ~= nil end
 local GREY, BUY, OWN, WEAR = Color3.fromRGB(80, 74, 90), Color3.fromRGB(200, 140, 20), Color3.fromRGB(90, 80, 160), Color3.fromRGB(50, 150, 80)
+
+-- How to say the controls on what he is playing with right now.
+function Hud.Keys()
+	local input = UserInput.PreferredInput
+	if input == Enum.PreferredInput.Touch then
+		return {walk = "Walk with the stick on the left.", look = "Drag on the right to look around.", run = "Hold the RUN button while you walk.",
+			bank = "Tap the gold button", skip = "SKIP", line = "Stick: walk     RUN button: run     Jump button: jump"}
+	elseif input == Enum.PreferredInput.Gamepad then
+		local function name(code) return (string.upper((string.gsub(UserInput:GetStringForKeyCode(code), "Button", "")))) end
+		local run, bank, skip = name(Enum.KeyCode.ButtonX), name(Enum.KeyCode.ButtonY), name(Enum.KeyCode.ButtonB)
+		return {walk = "Walk with the left stick.", look = "Look around with the right stick.", run = "Hold " .. run .. " while you walk.",
+			bank = "Press " .. bank, bankKey = bank, skip = "SKIP (" .. skip .. ")", line = "Left stick: walk     " .. run .. ": run     " .. bank .. ": bank coins"}
+	end
+	return {walk = "Walk with W A S D.", look = "Hold the right mouse button to look around.", run = "Hold CTRL while you walk.",
+		bank = "Press B", bankKey = "B", skip = "SKIP (X)", line = "CTRL: run     SPACE: jump     B: bank coins     M: shop"}
+end
 
 local gui, overlay, hud, ui = nil, nil, nil, {}
 local cards = {}
@@ -115,7 +132,18 @@ local function buildHud()
 	end
 	ui.health, ui.healthText = bar(9, 20, Color3.fromRGB(80, 215, 105), v, "100")
 	ui.stamina = bar(35, 8, Color3.fromRGB(255, 205, 70), v)
+	ui.vitals = v
+	-- the walking stick is bottom left on a phone, so there the bars go under the coins and the buttons lose their key letters
+	local function device()
+		local touch = UserInput.PreferredInput == Enum.PreferredInput.Touch
+		v.AnchorPoint, v.Position = Vector2.new(0, touch and 0 or 1), touch and U(0, 14, 0, 114) or U(0, 14, 1, -14)
+		ui.cards.Position = U(0, 14, 0, touch and 174 or 116)
+		ui.shopKey.Text, ui.adminKey.Text = touch and "SHOP" or "SHOP (M)", touch and "ADMIN" or "ADMIN (P)"
+	end
+	UserInput:GetPropertyChangedSignal("PreferredInput"):Connect(device)
+	task.defer(device)
 	local mid = new("Frame", {AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 0, 1, -98), Size = U(0, 260, 0, 60), BackgroundTransparency = 1}, hud)
+	ui.mid = mid
 	ui.coldBox = frame({Size = U(1, 0, 0, 26)}, mid, 8)
 	ui.cold = bar(5, 16, Color3.fromRGB(140, 215, 255), ui.coldBox, "FREEZING")
 	ui.breathBox = frame({Position = U(0, 0, 0, 32), Size = U(1, 0, 0, 26)}, mid, 8)
@@ -133,9 +161,21 @@ local function buildHud()
 	ui.say = frame({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 0, 1, -14), Size = U(0, 560, 0, 34), Visible = false}, hud, 8)
 	ui.sayText = label({Size = U(1, 0, 1, 0), RichText = true, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Center, Text = ""}, ui.say)
 
+	-- the lesson card (see Coach)
+	local c = frame({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 0, 1, -104), Size = U(0, 560, 0, 118), BackgroundTransparency = 0.1, Visible = false}, hud, 14)
+	ui.coach, ui.coachScale = c, new("UIScale", {}, c)
+	ui.coachEdge = new("UIStroke", {Thickness = 3, Color = GOLD}, c)
+	ui.coachStep = label({Position = U(0, 18, 0, 10), Size = U(1, -150, 0, 16), TextSize = 14, Font = TITLE, TextColor3 = GOLD, Text = ""}, c)
+	ui.coachTitle = label({Position = U(0, 18, 0, 26), Size = U(1, -150, 0, 32), TextSize = 27, Font = TITLE, Text = ""}, c)
+	ui.coachText = label({Position = U(0, 18, 0, 59), Size = U(1, -36, 0, 42), TextSize = 17, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Text = ""}, c)
+	local track = frame({Position = U(0, 18, 1, -12), Size = U(1, -36, 0, 5), BackgroundColor3 = Color3.new(0, 0, 0)}, c, 3)
+	ui.coachBar = frame({Size = U(0, 0, 1, 0), BackgroundColor3 = GOLD, BackgroundTransparency = 0}, track, 3)
+	ui.coachSkip = button({AnchorPoint = Vector2.new(1, 0), Position = U(1, -12, 0, 12), Size = U(0, 104, 0, 36), TextSize = 17, Text = "SKIP", BackgroundColor3 = GREY}, c, function() Hud.OnSkip() end)
+
 	-- shop key
 	ui.shopKey = button({AnchorPoint = Vector2.new(1, 0), Position = U(1, -14, 0, 148), Size = U(0, 100, 0, 34), TextSize = 17, Text = "SHOP (M)"}, hud, function() Hud.ToggleShop() end)
-	ui.adminKey = button({AnchorPoint = Vector2.new(1, 0), Position = U(1, -122, 0, 148), Size = U(0, 102, 0, 34), TextSize = 17, Text = "ADMIN (P)", BackgroundColor3 = Color3.fromRGB(170, 45, 70), Visible = false}, hud, function() Hud.ToggleAdmin() end)
+	button({AnchorPoint = Vector2.new(1, 0), Position = U(1, -122, 0, 148), Size = U(0, 34, 0, 34), TextSize = 20, Text = "?"}, hud, function() Hud.ToggleHelp() end)
+	ui.adminKey = button({AnchorPoint = Vector2.new(1, 0), Position = U(1, -164, 0, 148), Size = U(0, 102, 0, 34), TextSize = 17, Text = "ADMIN (P)", BackgroundColor3 = Color3.fromRGB(170, 45, 70), Visible = false}, hud, function() Hud.ToggleAdmin() end)
 
 	-- refuge marker
 	ui.pin = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Size = U(0, 150, 0, 74), BackgroundTransparency = 1, Visible = false}, overlay)
@@ -271,11 +311,50 @@ local function buildAdmin()
 	button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 0, 1, -20), Size = U(0, 180, 0, 38), TextSize = 20, Text = "CLOSE"}, p, function() Hud.ToggleAdmin(false) end)
 end
 
+local function buildHelp()
+	local back, p = page("HOW TO PLAY", 640, 610)
+	ui.help = back
+	for i, text in ipairs({
+		"The giant holds up a potion. The colour of the bottle is the disaster.",
+		"Run to the green marker and stay there until the time is up.",
+		"Never hide for long: after " .. Config.CAMP .. " seconds in one spot he curses it.",
+		"Bank your coins between waves: if you die, you lose half of what you carry."}) do
+		label({Position = U(0, 28, 0, 32 + i * 27), Size = U(0, 20, 0, 24), Font = TITLE, TextSize = 20, TextColor3 = GOLD, Text = tostring(i)}, p)
+		label({Position = U(0, 52, 0, 32 + i * 27), Size = U(1, -76, 0, 24), TextSize = 17, Text = text}, p)
+	end
+	for i, id in ipairs(Config.Order) do
+		local potion = Config.Potions[id]
+		local f = frame({Position = U(0, 24 + (i - 1) % 2 * 300, 0, 176 + math.floor((i - 1) / 2) * 72), Size = U(0, 290, 0, 64), BackgroundColor3 = Color3.fromRGB(52, 38, 78), BackgroundTransparency = 0.1}, p)
+		frame({Size = U(0, 10, 1, 0), BackgroundColor3 = potion.color, BackgroundTransparency = 0}, f, 4)
+		label({Position = U(0, 20, 0, 5), Size = U(1, -28, 0, 20), Font = TITLE, TextSize = 18, TextColor3 = potion.color:Lerp(W, 0.3), Text = potion.name}, f)
+		label({Position = U(0, 20, 0, 26), Size = U(1, -28, 0, 34), TextSize = 14, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Text = potion.advice}, f)
+	end
+	ui.helpKeys = label({Position = U(0, 20, 0, 470), Size = U(1, -40, 0, 22), TextSize = 16, TextColor3 = Color3.fromRGB(190, 215, 255), TextXAlignment = Enum.TextXAlignment.Center, Text = ""}, p)
+	ui.teach = button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, -95, 1, -22), Size = U(0, 330, 0, 54), BackgroundColor3 = Color3.fromRGB(50, 165, 80), Text = "PLAY THE TUTORIAL"}, p, function() Hud.OnTeach() end)
+	button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 175, 1, -22), Size = U(0, 170, 0, 54), Text = "CLOSE"}, p, function() Hud.ToggleHelp(false) end)
+end
+
+-- Roblox's own window for inviting friends. Not every account may invite, so the buttons only show up where it works.
+local function invite(props, parent)
+	props.Visible, props.BackgroundColor3 = false, Color3.fromRGB(35, 120, 215)
+	local b = button(props, parent, function()
+		local options = Instance.new("ExperienceInviteOptions")
+		options.PromptMessage = "Survive the giant together!"
+		pcall(function() Social:PromptGameInvite(player, options) end)
+	end)
+	task.spawn(function()
+		local ok, can = pcall(function() return Social:CanSendGameInviteAsync(player) end)
+		b.Visible = ok and can
+	end)
+	return b
+end
+
 local function buildPages()
 	buildShop()
 	buildAdmin()
+	buildHelp()
 
-	local result, r = page("", 560, 420)
+	local result, r = page("", 660, 420)
 	ui.result, ui.resultTitle = result, r:FindFirstChildOfClass("TextLabel")
 	ui.resultLines = {}
 	for i, y in ipairs({62, 94, 142, 178, 252, 400}) do
@@ -283,25 +362,27 @@ local function buildPages()
 	end
 	local back = frame({Position = U(0, 60, 0, 296), Size = U(1, -120, 0, 18), BackgroundColor3 = Color3.new(0, 0, 0)}, r, 8)
 	ui.xpFill = frame({Size = U(0, 0, 1, 0), BackgroundColor3 = Color3.fromRGB(165, 105, 255), BackgroundTransparency = 0}, back, 8)
-	ui.again = button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, -100, 1, -22), Size = U(0, 250, 0, 54), BackgroundColor3 = Color3.fromRGB(50, 165, 80), Text = "RUN AGAIN"}, r, function()
+	ui.again = button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, -185, 1, -22), Size = U(0, 250, 0, 54), BackgroundColor3 = Color3.fromRGB(50, 165, 80), Text = "RUN AGAIN"}, r, function()
 		action:FireServer("Again")
 		ui.again.Text = "GET READY..."
 	end)
-	button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 145, 1, -22), Size = U(0, 170, 0, 54), Text = "SHOP"}, r, function() Hud.ToggleShop(true) end)
+	button({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 15, 1, -22), Size = U(0, 130, 0, 54), Text = "SHOP"}, r, function() Hud.ToggleShop(true) end)
+	invite({AnchorPoint = Vector2.new(0.5, 1), Position = U(0.5, 200, 1, -22), Size = U(0, 220, 0, 54), TextSize = 22, Text = "INVITE FRIENDS"}, r)
 
 	-- title screen
 	ui.menu = new("Frame", {Size = U(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 4}, ui.pages)
-	local m = new("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = U(0, 60, 0.5, 0), Size = U(0, 440, 0, 470), BackgroundTransparency = 1}, ui.menu)
+	local m = new("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = U(0, 60, 0.5, 0), Size = U(0, 440, 0, 500), BackgroundTransparency = 1}, ui.menu)
 	scaled(m)
 	label({Size = U(1, 0, 0, 78), Font = TITLE, TextSize = 74, TextColor3 = Color3.fromRGB(205, 140, 255), Text = "POTION"}, m)
 	label({Position = U(0, 0, 0, 70), Size = U(1, 0, 0, 78), Font = TITLE, TextSize = 74, TextColor3 = GOLD, Text = "GIANT"}, m)
 	label({Position = U(0, 2, 0, 152), Size = U(1, 0, 0, 50), TextSize = 18, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Text = "He throws potions. The island pays for it.\nRun for the right refuge, but never hide for long."}, m)
 	ui.play = button({Position = U(0, 0, 0, 220), Size = U(0, 300, 0, 72), BackgroundColor3 = Color3.fromRGB(50, 165, 80), TextSize = 38, Text = "PLAY"}, m, function()
-		action:FireServer("Play")
-		ui.play.Text = "JOINING..."
+		Hud.Play()
 	end)
-	button({Position = U(0, 0, 0, 304), Size = U(0, 300, 0, 50), TextSize = 25, Text = "SHOP"}, m, function() Hud.ToggleShop(true) end)
-	ui.menuStats = label({Position = U(0, 2, 0, 366), Size = U(1, 0, 0, 60), TextSize = 17, TextYAlignment = Enum.TextYAlignment.Top, Text = ""}, m)
+	button({Position = U(0, 0, 0, 304), Size = U(0, 112, 0, 50), TextSize = 25, Text = "SHOP"}, m, function() Hud.ToggleShop(true) end)
+	button({Position = U(0, 122, 0, 304), Size = U(0, 178, 0, 50), TextSize = 22, Text = "HOW TO PLAY"}, m, function() Hud.ToggleHelp(true) end)
+	invite({Position = U(0, 0, 0, 364), Size = U(0, 300, 0, 46), TextSize = 22, Text = "INVITE FRIENDS"}, m)
+	ui.menuStats = label({Position = U(0, 2, 0, 420), Size = U(1, 0, 0, 60), TextSize = 17, TextYAlignment = Enum.TextYAlignment.Top, Text = ""}, m)
 end
 
 function Hud.Init(stateFolder, actionEvent, effects)
@@ -333,15 +414,31 @@ end
 -- ---------------------------------------------------------------- small public things
 function Hud.ToggleShop(on)
 	if on == nil then on = not ui.shop.Visible end
-	ui.shop.Visible, ui.admin.Visible = on, false
+	ui.shop.Visible, ui.admin.Visible, ui.help.Visible = on, false, false
+end
+function Hud.ToggleHelp(on)
+	if on == nil then on = not ui.help.Visible end
+	ui.helpKeys.Text = Hud.Keys().line
+	ui.teach.Text = "PLAY THE TUTORIAL"
+	ui.help.Visible = on
+	if on then ui.shop.Visible, ui.admin.Visible = false, false end
+end
+-- Joining takes until the next break. Somebody new reads the rules meanwhile.
+function Hud.Play()
+	action:FireServer("Play")
+	ui.play.Text = "JOINING..."
+	if not player:GetAttribute("Taught") and state:GetAttribute("Phase") == "Wave" then
+		Hud.ToggleHelp(true)
+		ui.teach.Text = "STARTS AT THE NEXT BREAK"
+	end
 end
 function Hud.ToggleAdmin(on)
 	if on == nil then on = not ui.admin.Visible end
 	on = on and inList("Passes", "Admin") and not Hud.InMenu
 	ui.admin.Visible = on
-	if on then ui.shop.Visible = false end
+	if on then ui.shop.Visible, ui.help.Visible = false, false end
 end
-function Hud.ModalOpen() return ui.shop.Visible or ui.admin.Visible or ui.result.Visible or Hud.InMenu end
+function Hud.ModalOpen() return ui.shop.Visible or ui.admin.Visible or ui.help.Visible or ui.result.Visible or Hud.InMenu end
 
 local toastN = 0
 function Hud.Toast(text, colour)
@@ -363,10 +460,43 @@ function Hud.Say(text)
 	task.delay(5, function() if n == sayN then ui.say.Visible = false end end)
 end
 local hurt = 0
+-- The lesson card; nil takes it away. See Coach for what is in it.
+local glow, shown = nil, nil
+function Hud.Lesson(c)
+	local id = c and c.id
+	if (c and c.id .. tostring(c.good)) ~= shown then
+		if c and (c.good or shown) then Fx.Sound("tick", 0.7, c.good and 1.7 or 1.2) end
+		shown = c and c.id .. tostring(c.good)
+	end
+	ui.coach.Visible = c ~= nil
+	local scale = UserInput.PreferredInput == Enum.PreferredInput.Touch and 1.15 or 1
+	ui.coachScale.Scale = scale
+	ui.mid.Position = U(0.5, 0, 1, c and -114 - 118 * scale or -98)
+	-- a gold edge around the part of the screen it talks about
+	local at = id == "run" and ui.vitals or nil
+	if id == "refuge" or id == "survive" then
+		for _, k in pairs(cards) do if k.p == c.potion then at = k.frame end end
+	end
+	if glow and glow.Parent ~= at then
+		glow:Destroy()
+		glow = nil
+	end
+	if at and not glow then glow = new("UIStroke", {Thickness = 4, Color = GOLD}, at) end
+	if glow then glow.Transparency = 0.35 + 0.35 * math.sin(os.clock() * 7) end
+	if not c then return end
+	ui.coachStep.Text = (c.n and "LESSON " .. c.n .. " OF " .. c.of or "LESSON DONE") .. (player:GetAttribute("Lesson") and "   -   you cannot die yet" or "")
+	ui.coachTitle.Text, ui.coachTitle.TextColor3 = c.good and "WELL DONE!" or c.title, c.good and SAFE or W
+	ui.coachText.Text = c.text
+	ui.coachEdge.Color, ui.coachBar.BackgroundColor3 = c.good and SAFE or GOLD, c.good and SAFE or GOLD
+	ui.coachBar.Parent.Visible = c.progress ~= nil
+	ui.coachBar.Size = U(c.progress or 0, 0, 1, 0)
+	ui.coachSkip.Text = Hud.Keys().skip
+end
+
 function Hud.Hurt(amount) hurt = math.min(1, math.max(hurt, 0.25 + amount / 90)) end
 
 function Hud.Spawned()
-	ui.result.Visible, ui.shop.Visible, ui.admin.Visible, ui.menu.Visible = false, false, false, false
+	ui.result.Visible, ui.shop.Visible, ui.admin.Visible, ui.menu.Visible, ui.help.Visible = false, false, false, false, false
 	ui.play.Text, ui.again.Text = "PLAY", "RUN AGAIN"
 	Hud.InMenu = false
 	hud.Visible = true
@@ -473,7 +603,8 @@ local function think(now, env)
 	ui.bannerTitle.Text, ui.bannerText.Text = title or "", text or ""
 	ui.bannerTitle.TextColor3 = phase == "Calm" and SAFE or GOLD
 	ui.bank.Visible = phase == "Calm" and unbanked > 0 and env ~= nil
-	if ui.bank.Visible then ui.bank.Text = (UserInput.KeyboardEnabled and "[B]  " or "") .. "BANK " .. unbanked .. " COINS  (multiplier resets)" end
+	local bankKey = ui.bank.Visible and Hud.Keys().bankKey
+	if ui.bank.Visible then ui.bank.Text = (bankKey and "[" .. bankKey .. "]  " or "") .. "BANK " .. unbanked .. " COINS  (multiplier resets)" end
 
 	-- potion cards
 	for node, c in pairs(cards) do
@@ -534,6 +665,10 @@ local function think(now, env)
 	ui.safe.BackgroundColor3 = not hex and Color3.fromRGB(20, 90, 50) or hex.liveAt and Color3.fromRGB(120, 20, 110) or Color3.fromRGB(110, 80, 10)
 	ui.safeText.TextColor3 = not hex and SAFE or hex.liveAt and Color3.fromRGB(255, 170, 245) or GOLD
 	seen.wait, seen.danger = wait, danger
+	-- what the lesson needs to know
+	local from
+	for _, t in ipairs(threats) do if env and (not from or not safeFrom(t.type, env)) then from = Config.Potions[t.type] end end
+	Hud.Now = {potion = from, goal = goal and Config.RefugeNames[goal.kind], wait = wait, safe = goal == nil or wait > 0, hex = hex ~= nil}
 
 	if ui.shop.Visible then
 		ui.shopCoins.Text = (player:GetAttribute("Coins") or 0) .. " coins banked"
@@ -563,7 +698,7 @@ local function think(now, env)
 	end
 	if Hud.InMenu then
 		ui.menuStats.Text = "Level " .. (player:GetAttribute("Level") or 1) .. "     Best wave " .. (player:GetAttribute("Best") or 0) .. "     Coins " .. (player:GetAttribute("Coins") or 0) ..
-			"\nShift: sprint     M: shop     B: bank coins"
+			"\n" .. Hud.Keys().line
 	end
 	if not env and not Hud.InMenu and phase ~= "Over" and phase ~= "Lobby" and ui.result.Visible then ui.again.Text = ui.again.Text == "GET READY..." and "BACK NEXT BREAK" or ui.again.Text end
 end
